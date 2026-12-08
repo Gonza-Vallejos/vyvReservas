@@ -1,11 +1,16 @@
 const viajesService = require("../services/viajesService");
-const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { sendSuccess, sendError, sendList } = require("../utils/responseHandler");
+const { parsePagination } = require("../utils/pagination");
 const appLogger = require("../utils/logger");
+const { isAdmin, sameEmpresa, empresaIdDeViaje } = require("../middlewares/accessControl");
 
 exports.obtenerViajes = async (req, res) => {
   try {
-    const viajes = await viajesService.getAll();
-    sendSuccess(res, viajes);
+    const pagination = parsePagination(req);
+    const viajes = isAdmin(req.usuario)
+      ? await viajesService.getAll(pagination)
+      : await viajesService.getByEmpresa(req.usuario.id_empresa, pagination);
+    sendList(res, viajes, pagination);
   } catch (error) {
     sendError(res, "Error al obtener los viajes", 500, error);
   }
@@ -24,8 +29,9 @@ exports.obtenerViajePorId = async (req, res) => {
 exports.obtenerViajesDisponibles = async (req, res) => {
   try {
     const { origen, destino, fecha } = req.query;
-    const viajes = await viajesService.getAvailable(origen, destino, fecha);
-    sendSuccess(res, viajes);
+    const pagination = parsePagination(req);
+    const viajes = await viajesService.getAvailable(origen, destino, fecha, pagination);
+    sendList(res, viajes, pagination);
   } catch (error) {
     console.error('Error en búsqueda de viajes:', error);
     sendError(res, "Error al obtener viajes disponibles", 500, error);
@@ -101,8 +107,9 @@ exports.eliminarViajes = async (req, res) => {
 
 exports.obtenerViajesPorEmpresa = async (req, res) => {
   try {
-    const viajes = await viajesService.getByEmpresa(req.params.id);
-    sendSuccess(res, viajes);
+    const pagination = parsePagination(req);
+    const viajes = await viajesService.getByEmpresa(req.params.id, pagination);
+    sendList(res, viajes, pagination);
   } catch (error) {
     sendError(res, "Error al obtener viajes de la empresa", 500, error);
   }
@@ -117,18 +124,14 @@ exports.obtenerViajesPorChofer = async (req, res) => {
   }
 };
 
-exports.existeReservaParaViaje = async (req, res) => {
-  try {
-    const existe = await viajesService.hasReservations(req.params.id);
-    sendSuccess(res, { existe });
-  } catch (error) {
-    sendError(res, "Error al verificar reserva", 500, error);
-  }
-};
-
 exports.obtenerAsientosOcupados = async (req, res) => {
   try {
-    const esStaff = ['usuarioAdministrador', 'usuarioEmpresa', 'usuarioMostrador', 'usuarioChofer'].includes(req.usuario?.perfil);
+    // Los datos de los pasajeros solo se muestran al admin o al personal de la empresa del viaje.
+    let esStaff = isAdmin(req.usuario);
+    if (!esStaff) {
+      const { empresaId } = await empresaIdDeViaje(req.params.id);
+      esStaff = sameEmpresa(req.usuario, empresaId);
+    }
     const asientos = await viajesService.getAsientosOcupados(req.params.id, esStaff);
     if (!asientos) return sendError(res, "Viaje no encontrado", 404);
     sendSuccess(res, asientos);

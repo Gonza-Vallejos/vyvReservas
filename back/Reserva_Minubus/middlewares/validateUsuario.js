@@ -1,10 +1,12 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { Usuario } = require("../models");
+const { passwordRule } = require("../validators/password");
 
 // Middleware para validar y sanitizar los datos del usuario
 const validarUsuario = [
-  body("nombre").trim().notEmpty().withMessage("El nombre es requerido."),
-  body("apellido").trim().notEmpty().withMessage("El apellido es requerido."),
+  body("nombre").isString().withMessage("El nombre es requerido.").bail().trim().notEmpty().withMessage("El nombre es requerido.").isLength({ max: 60 }),
+  body("apellido").isString().withMessage("El apellido es requerido.").bail().trim().notEmpty().withMessage("El apellido es requerido.").isLength({ max: 60 }),
   body("dni")
     .isInt({ min: 1, max: 99999999 })
     .withMessage("El DNI debe tener entre 4 y 8 digitos.")
@@ -35,6 +37,10 @@ const validarUsuario = [
     }),
 
   body("email")
+    .isString().withMessage("El correo electrónico es requerido.")
+    .bail()
+    .trim()
+    .toLowerCase()
     .isEmail()
     .withMessage("El formato del correo electrónico no es válido.")
     .notEmpty()
@@ -47,8 +53,11 @@ const validarUsuario = [
       return true;
     }),
   body("usuario")
-    .isLength({ min: 4 })
-    .withMessage("El usuario debe tener al menos 4 caracteres.")
+    .isString().withMessage("El usuario es requerido.")
+    .bail()
+    .trim()
+    .isLength({ min: 4, max: 25 })
+    .withMessage("El usuario debe tener entre 4 y 25 caracteres.")
     .notEmpty()
     .withMessage("El usuario es requerido.")
     .custom(async (value) => {
@@ -60,25 +69,8 @@ const validarUsuario = [
       }
       return true;
     }),
-  body("contrasenia")
-    .optional()
-    .isLength({ min: 8, max: 12 })
-    .withMessage("debe tener entre 8 y 12 caracteres")
-    .matches(/[A-Z]/)
-    .withMessage("debe contener al menos una letra mayúscula")
-    .matches(/[a-z]/)
-    .withMessage("debe contener al menos una letra minúscula")
-    .matches(/[0-9]/)
-    .withMessage("debe contener al menos un número")
-    .matches(/[@$!%*?#_.&]/)
-    .withMessage("debe contener al menos un carácter especial"),
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errors: error.array() });
-    }
-    next();
-  },
+  passwordRule("contrasenia"),
+  handleValidation,
 ];
 
 module.exports = validarUsuario;

@@ -1,127 +1,25 @@
-import { apiClient } from "./apiClient";
+import { apiClient, datos, TODO } from "./apiClient";
 
-export const obtenerUsuarioPorId = async (id: number) => {
-  const response = await apiClient.get(`/usuarios/obtenerUsuarioId/${id}`);
-  return response.data;
-};
+export const obtenerUsuarioPorId = async (id: number) => datos(await apiClient.get(`/usuarios/${id}`));
 
-export const actualizarUsuario = async (id: number, usuarioData: any) => {
-  try {
-    const response = await apiClient.put(
-      `/usuarios/actualizarUsuario/${id}`,
-      usuarioData
-    );
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al actualizar el usuario",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
+/** Solo datos personales: nombre, apellido, dni, telefono, email, usuario. */
+export const actualizarUsuario = async (id: number, usuarioData: any) =>
+  (await apiClient.patch(`/usuarios/${id}`, usuarioData)).data;
 
-export const obtenerUsuarios = async () => {
-  try {
-    const response = await apiClient.get("/usuarios/obtenerUsuario");
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al obtener usuarios",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
+/** Todos los usuarios (solo admin). */
+export const obtenerUsuarios = async (): Promise<any[]> => datos(await apiClient.get("/usuarios", TODO)) || [];
 
-export const actualizarPerfil = async (id: number, perfil_id: number) => {
-  try {
-    const response = await apiClient.put(`/usuarios/actualizarPerfil/${id}`, {
-      perfil_id,
-    });
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al actualizar el perfil",
-      error.response?.data || error.message
-    );
-    throw (
-      error.response?.data || {
-        mensaje: "Error desconocido al actualizar el perfil",
-      }
-    );
-  }
-};
+/** Cambia el perfil: admin → cualquiera salvo admin; dueño de empresa → chofer/mostrador de su personal. */
+export const actualizarPerfil = async (id: number, perfil_id: number) =>
+  (await apiClient.put(`/usuarios/${id}/perfil`, { perfilId: perfil_id })).data;
 
-export const actualizarContraseña = async (id: number, data: any) => {
-  try {
-    const response = await apiClient.put(
-      `/usuarios/actualizarContrasenia/${id}`,
-      data
-    );
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al actualizar la contraseña",
-      error.response?.data || error.message
-    );
-    throw (
-      error.response?.data || {
-        mensaje: "Error desconocido al actualizar la contraseña",
-      }
-    );
-  }
-};
+export const actualizarContraseña = async (id: number, data: { contraseniaActual: string; nuevaContrasenia: string }) =>
+  (await apiClient.put(`/usuarios/${id}/contrasenia`, data)).data;
 
-export const obtenerUsuariosPorEmpresa = async (id: number) => {
-  try {
-    const response = await apiClient.get(
-      `/usuarioEmpresa/obtenerUsuariosPorEmpresa/${id}`
-    );
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al obtener usuarios por empresa",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
+export const obtenerUsuariosPorEmpresa = async (empresaId: number): Promise<any[]> =>
+  datos(await apiClient.get(`/empresas/${empresaId}/usuarios`)) || [];
 
-export const eliminarUsuario = async (id: number) => {
-  try {
-    const response = await apiClient.put(`/usuarios/eliminarUsuario/${id}`, {});
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al eliminar usuario:",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
+export const eliminarUsuario = async (id: number) => (await apiClient.delete(`/usuarios/${id}`)).data;
 
-export const obtenerUsuariosChoferPorEmpresa = async (id: number) => {
-  try {
-    const response = await apiClient.get(
-      `/usuarios/obtenerUsuarioChoferPorEmpresa/${id}`
-    );
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al obtener los Choferes de la empresa",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
-
-export const obtenerUsuarioEmpresaPorId = async (id: number) => {
-  try {
-    const response = await apiClient.get(`/usuarioEmpresa/${id}`);
-    return response.data;
-  } catch (error: any) {
-    console.error("Error al obtener usuarioEmpresa:", error);
-    throw error;
-  }
-};
+export const obtenerUsuariosChoferPorEmpresa = async (empresaId: number): Promise<any[]> =>
+  datos(await apiClient.get(`/empresas/${empresaId}/choferes`)) || [];

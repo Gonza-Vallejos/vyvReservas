@@ -18,7 +18,6 @@ import {
   eliminarPasajero,
   obtenerReservas,
 } from "../../services/reservaService";
-import { existeReservaVenta } from "../../services/ventaService";
 import { crearPreferencia } from "../../services/pagoService";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
@@ -131,13 +130,8 @@ function ChoferConfirmarReserva({
 }) {
   const fetchReservas = useCallback(async () => {
     const data = await listarReservasYPasajerosPorViaje(Number(id));
-    const reservasConVenta = await Promise.all(
-      data.map(async (reserva: ReservaConPasajeros) => ({
-        ...reserva,
-        tieneVenta: await existeReservaVenta(reserva.reservaId),
-      }))
-    );
-    return reservasConVenta;
+    // `pagado`: la reserva tiene un pago aprobado o una venta registrada.
+    return data.map((reserva: any) => ({ ...reserva, tieneVenta: Boolean(reserva.pagado) }));
   }, [id]);
 
   const { data: reservas = [], loading, error, refetch } = useAsyncData<
@@ -352,7 +346,7 @@ function PassengerConfirmation({
       }
     } catch (err: any) {
       const message =
-        err?.response?.data?.message || err?.response?.data?.mensaje || "Error al iniciar el pago";
+        err?.response?.data?.message || "Error al iniciar el pago";
       Alert.alert("Error", message);
     } finally {
       setPaying(false);

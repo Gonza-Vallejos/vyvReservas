@@ -12,6 +12,10 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+// Todo dato que viene de usuarios se escapa antes de insertarlo en el HTML del email.
+const esc = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 const formatDate = (value) => {
   if (!value) return 'No especificada';
   const date = new Date(value);
@@ -91,9 +95,9 @@ const passengerListHtml = (pasajeros) => {
   const rows = pasajeros.map((p, i) => `
     <tr>
       <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#374151;">${i + 1}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#374151;">${p.apellido}, ${p.nombre}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#374151;">${p.dni}</td>
-      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#374151;text-align:center;">${p.numeroAsiento ?? '-'}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#374151;">${esc(p.apellido)}, ${esc(p.nombre)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#374151;">${esc(p.dni)}</td>
+      <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;color:#374151;text-align:center;">${esc(p.numeroAsiento ?? '-')}</td>
     </tr>
   `).join('');
   return `
@@ -113,8 +117,8 @@ const passengerListHtml = (pasajeros) => {
 };
 
 const tripDetailsHtml = (reserva, viaje) => {
-  const origen = viaje?.origenLocalidad || 'Origen';
-  const destino = viaje?.destinoLocalidad || 'Destino';
+  const origen = esc(viaje?.origenLocalidad || 'Origen');
+  const destino = esc(viaje?.destinoLocalidad || 'Destino');
   const fecha = formatDate(viaje?.fechaViaje);
   const hora = formatTime(viaje?.horarioSalida);
   return `
@@ -185,8 +189,20 @@ class EmailService {
     }
   }
 
+  /** Email transaccional de cuenta (verificación / recuperación). Espera el resultado. */
+  async sendAccountEmail({ to, subject, title, intro, buttonText, link }) {
+    const content = `
+      <p>${esc(intro)}</p>
+      <p style="text-align:center;margin:32px 0;">
+        <a href="${esc(link)}" style="background-color:#1e3a5f;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;">${esc(buttonText)}</a>
+      </p>
+      <p style="color:#64748b;font-size:13px;">Si no solicitaste esto, podés ignorar este correo.</p>
+    `;
+    return this.send({ to, subject, html: baseTemplate(esc(title), content) });
+  }
+
   sendReservationConfirmation({ reserva, usuario, viaje, pasajeros }) {
-    const nombre = usuario?.nombre || 'Pasajero';
+    const nombre = esc(usuario?.nombre || 'Pasajero');
     const total = (Number(viaje?.precio) || 0) * (pasajeros?.length || 1);
     const content = `
       <h2 style="color:#1e3a5f;margin-top:0;">¡Tu reserva fue creada!</h2>
@@ -206,7 +222,7 @@ class EmailService {
   }
 
   sendPaymentConfirmation({ reserva, usuario, viaje, pago, pasajeros }) {
-    const nombre = usuario?.nombre || 'Pasajero';
+    const nombre = esc(usuario?.nombre || 'Pasajero');
     const monto = pago?.monto ?? (Number(viaje?.precio) || 0) * (pasajeros?.length || 1);
     const content = `
       <h2 style="color:#1e3a5f;margin-top:0;">¡Pago confirmado!</h2>
@@ -254,15 +270,15 @@ class EmailService {
       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#fffbeb;border-radius:8px;padding:16px;border-collapse:separate;margin-top:24px;">
         <tr>
           <td style="padding:8px 12px;color:#92400e;font-size:14px;width:35%;">Cliente</td>
-          <td style="padding:8px 12px;color:#78350f;font-weight:600;">${usuario?.apellido || ''}, ${usuario?.nombre || ''}</td>
+          <td style="padding:8px 12px;color:#78350f;font-weight:600;">${esc(usuario?.apellido)}, ${esc(usuario?.nombre)}</td>
         </tr>
         <tr>
           <td style="padding:8px 12px;color:#92400e;font-size:14px;">Email del cliente</td>
-          <td style="padding:8px 12px;color:#78350f;font-weight:600;">${usuario?.email || '-'}</td>
+          <td style="padding:8px 12px;color:#78350f;font-weight:600;">${esc(usuario?.email || '-')}</td>
         </tr>
         <tr>
           <td style="padding:8px 12px;color:#92400e;font-size:14px;">Teléfono</td>
-          <td style="padding:8px 12px;color:#78350f;font-weight:600;">${usuario?.telefono || '-'}</td>
+          <td style="padding:8px 12px;color:#78350f;font-weight:600;">${esc(usuario?.telefono || '-')}</td>
         </tr>
         <tr>
           <td style="padding:8px 12px;color:#92400e;font-size:14px;">Monto total</td>
@@ -279,7 +295,7 @@ class EmailService {
   }
 
   sendCancellationConfirmation({ reserva, usuario, viaje, pasajeros }) {
-    const nombre = usuario?.nombre || 'Pasajero';
+    const nombre = esc(usuario?.nombre || 'Pasajero');
     const total = (Number(viaje?.precio) || 0) * (pasajeros?.length || 1);
     const content = `
       <h2 style="color:#1e3a5f;margin-top:0;">Reserva cancelada</h2>

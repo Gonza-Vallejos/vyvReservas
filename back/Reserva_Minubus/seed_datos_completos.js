@@ -35,8 +35,15 @@ async function seedDataCompleta() {
     }
     console.log('✅ Perfiles listos (Admin, Cliente, Mostrador, Chofer, Empresa).');
 
-    // 2. Hash de contraseña estándar para pruebas: "123456"
-    const passwordHash = await bcrypt.hash('123456', 10);
+    // 2. Contraseña de las cuentas de prueba: se toma del entorno (SEED_PASSWORD).
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Este seed crea cuentas de prueba: no se ejecuta con NODE_ENV=production.');
+    }
+    const seedPassword = process.env.SEED_PASSWORD;
+    if (!seedPassword || seedPassword.length < 8) {
+      throw new Error('Definí SEED_PASSWORD (mínimo 8 caracteres) para crear las cuentas de prueba.');
+    }
+    const passwordHash = await bcrypt.hash(seedPassword, 10);
 
     // 3. Crear Usuario Empresa (Dueño)
     let [userEmpresaRes] = await sequelize.query(
@@ -81,9 +88,10 @@ async function seedDataCompleta() {
       `, { replacements: { hash: passwordHash } });
     }
     console.log('✅ Usuarios creados:');
-    console.log('   - Empresa: empresa_vyv / 123456');
-    console.log('   - Chofer:  chofer_juan / 123456');
-    console.log('   - Cliente: cliente_test / 123456');
+    console.log('   - Empresa: empresa_vyv');
+    console.log('   - Chofer:  chofer_juan');
+    console.log('   - Cliente: cliente_test');
+    console.log('   (contraseña: la definida en SEED_PASSWORD)');
 
     // 6. Obtener ID de localidad San Roque o Corrientes
     const [locRes] = await sequelize.query(`SELECT id FROM "Localidad" WHERE nombre ILIKE 'San Roque' LIMIT 1;`);

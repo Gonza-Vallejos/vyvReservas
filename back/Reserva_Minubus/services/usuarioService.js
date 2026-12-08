@@ -1,13 +1,15 @@
+const { findMaybePaginated, mapResult } = require("../utils/pagination");
 const { Usuario, UsuarioEmpresa, Empresa } = require("../models");
 const bcrypt = require("bcrypt");
-const { v4: uuidv4 } = require("uuid");
-const { enviarCorreoVerificacion } = require("../controllers/authController");
+const authService = require("./authService");
 const { PROFILES } = require("../utils/constants");
+const { NotFoundError, AuthorizationError } = require("../utils/AppError");
 
 class UsuarioService {
-  async getAll() {
-    const usuarios = await Usuario.findAll({
+  async getAll(pagination = null) {
+    const usuarios = await findMaybePaginated(Usuario, {
       where: { eliminado: "no" },
+      order: [["id", "ASC"]],
       attributes: { exclude: ["eliminado"] },
       include: [
         {
@@ -16,8 +18,8 @@ class UsuarioService {
           required: false
         }
       ]
-    });
-    return usuarios.map((u) => {
+    }, pagination);
+    return mapResult(usuarios, (u) => {
       const json = u.toJSON();
       return {
         ...json,
@@ -39,17 +41,23 @@ class UsuarioService {
     const { contrasenia, email } = userData;
     const saltRounds = 10;
     const hashedPassword = await bcrypt.hash(contrasenia, saltRounds);
-    const tokenVerificacion = uuidv4();
+    const { token: tokenVerificacion, hash: tokenHash } = authService.newVerificationToken();
 
+    // Solo se aceptan campos explícitos: nunca perfil, verificado, eliminado, tokens, etc.
     const nuevoUsuario = await Usuario.create({
-      ...userData,
+      nombre: String(userData.nombre).trim(),
+      apellido: String(userData.apellido).trim(),
+      dni: Number(userData.dni),
+      telefono: String(userData.telefono),
+      email: String(email).trim().toLowerCase(),
+      usuario: String(userData.usuario).trim(),
       contrasenia: hashedPassword,
       perfil_id: PROFILES.CLIENTE,
       verificado: false,
-      tokenVerificacion: tokenVerificacion,
+      tokenVerificacion: tokenHash,
     });
 
-    await enviarCorreoVerificacion(email, tokenVerificacion);
+    await authService.sendVerificationEmail(nuevoUsuario.email, tokenVerificacion);
     return nuevoUsuario;
   }
 
@@ -63,8 +71,10 @@ class UsuarioService {
       throw new Error("EMPRESA_REQUIRED");
     }
 
-    const rawPassword = userData.contrasenia || '123456';
-    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+    if (!userData.contrasenia) {
+      throw new Error("PASSWORD_REQUIRED");
+    }
+    const hashedPassword = await bcrypt.hash(userData.contrasenia, 10);
     
     // Si no enviaron 'usuario', autogenerar basado en nombre.apellido o DNI
     const baseUsername = userData.usuario 
@@ -115,6 +125,29 @@ class UsuarioService {
     return rowsUpdated > 0;
   }
 
+  /**
+   * Cambia el perfil de un usuario.
+   *  - Nadie puede crear ni modificar administradores por la API.
+   *  - El admin puede asignar cliente, mostrador, chofer o empresa.
+   *  - El dueño de una empresa solo alterna chofer ⇄ mostrador de su personal
+   *    (que pertenezca a su empresa lo verifica requireUsuarioAccess en la ruta).
+   */
+  async updatePerfil(id, perfilId, solicitante) {
+    const usuario = await Usuario.findOne({ where: { id, eliminado: "no" }, attributes: ["id", "perfil_id"] });
+    if (!usuario) throw new NotFoundError("Usuario");
+    if (usuario.perfil_id === PROFILES.ADMIN || perfilId === PROFILES.ADMIN) {
+      throw new AuthorizationError("No se puede asignar ni modificar el perfil de administrador.");
+    }
+    if (solicitante.perfil_id !== PROFILES.ADMIN) {
+      const personal = [PROFILES.MOSTRADOR, PROFILES.CHOFER];
+      if (!personal.includes(usuario.perfil_id) || !personal.includes(perfilId)) {
+        throw new AuthorizationError("Solo podés cambiar entre chofer y mostrador a tu personal.");
+      }
+    }
+    await Usuario.update({ perfil_id: perfilId }, { where: { id } });
+    return this.getById(id);
+  }
+
   async delete(id) {
     const [rowsUpdated] = await Usuario.update(
       { eliminado: "si" },
@@ -124,7 +157,7 @@ class UsuarioService {
   }
 
   async updatePassword(id, contraseniaActual, nuevaContrasenia) {
-    const usuario = await Usuario.findByPk(id);
+    const usuario = await Usuario.scope("withSecrets").findByPk(id);
     if (!usuario) return { error: "NOT_FOUND" };
 
     const coincide = await bcrypt.compare(contraseniaActual, usuario.contrasenia);
@@ -136,35 +169,6 @@ class UsuarioService {
     return { success: true };
   }
 
-  async getChoferesAsociados() {
-    const list = await Usuario.findAll({
-      where: {
-        perfil_id: PROFILES.CHOFER,
-        eliminado: "no",
-      },
-      attributes: { exclude: ["contrasenia", "tokenVerificacion", "recuperacionToken"] },
-      include: [
-        {
-          model: UsuarioEmpresa,
-          required: true,
-          include: [{ model: Empresa }],
-        },
-      ],
-    });
-
-    return list.map((u) => {
-      const plain = u.get({ plain: true });
-      const ue = plain.UsuarioEmpresas?.[0];
-      return {
-        ...plain,
-        usuarioEmpresa_id: ue ? ue.id : null,
-        usuarioEmpresaId: ue ? ue.id : null,
-        empresa_id: ue ? ue.id_empresa : null,
-        empresaId: ue ? ue.id_empresa : null,
-        empresaNombre: ue?.Empresa?.nombre || null,
-      };
-    });
-  }
 
   async getChoferesByEmpresa(empresaId) {
     const list = await Usuario.findAll({

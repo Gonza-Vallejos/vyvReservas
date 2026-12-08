@@ -2,6 +2,31 @@ const { MercadoPagoConfig, Preference } = require("mercadopago");
 const { Reserva, Pasajeros, Viajes, Pago, WebhookEvent, MedioTransporte, Empresa, Usuario } = require("../models");
 const { NotFoundError, ConflictError, ExternalServiceError, AppError } = require("../utils/AppError");
 const emailService = require("./emailService");
+const crypto = require("crypto");
+
+/**
+ * `state` del OAuth de Mercado Pago: empresaId + vencimiento firmados con HMAC.
+ * Sin firma, cualquiera podría completar el callback con el id de otra empresa y
+ * vincularle SU cuenta de Mercado Pago (los cobros irían a esa cuenta).
+ */
+const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
+const firmar = (texto) => crypto.createHmac("sha256", process.env.JWT_SECRET).update(`mp-oauth:${texto}`).digest("hex");
+const firmarEstadoOAuth = (empresaId, ahora = Date.now()) => {
+  const payload = `${Number(empresaId)}.${ahora + OAUTH_STATE_TTL_MS}`;
+  return `${payload}.${firmar(payload)}`;
+};
+const verificarEstadoOAuth = (state, ahora = Date.now()) => {
+  const m = /^(\d+)\.(\d+)\.([a-f0-9]{64})$/.exec(String(state || ""));
+  if (!m) return null;
+  const [, empresaId, vence, firma] = m;
+  const esperada = Buffer.from(firmar(`${empresaId}.${vence}`), "hex");
+  const recibida = Buffer.from(firma, "hex");
+  if (!crypto.timingSafeEqual(esperada, recibida) || Number(vence) < ahora) return null;
+  return Number(empresaId);
+};
+const defaultOAuthRedirectUri = () =>
+  process.env.MERCADO_PAGO_REDIRECT_URI ||
+  `${(process.env.BASE_URL || "http://localhost:3000").replace(/\/+$/, "")}/api/v1/pagos/oauth/callback`;
 
 const getClient = () => {
   const mpAccessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
@@ -10,6 +35,13 @@ const getClient = () => {
   }
   return new MercadoPagoConfig({ accessToken: mpAccessToken.trim() });
 };
+
+/**
+ * El modo simulación aprueba pagos sin cobrar: solo se habilita de forma explícita
+ * (ALLOW_MOCK_PAYMENTS=true) y nunca en producción.
+ */
+const mockPaymentsEnabled = () =>
+  process.env.ALLOW_MOCK_PAYMENTS === 'true' && process.env.NODE_ENV !== 'production';
 
 // Circuit breaker state
 const circuitState = {
@@ -126,7 +158,8 @@ class PagoService {
           include: [
             {
               model: MedioTransporte,
-              include: [{ model: Empresa }]
+              // Necesitamos el access token de la empresa para el split de Marketplace.
+              include: [{ model: Empresa.scope("withSecrets") }]
             }
           ]
         },
@@ -135,6 +168,12 @@ class PagoService {
     });
 
     if (!reserva) throw new NotFoundError('Reserva');
+
+    const pagoAprobado = await Pago.findOne({
+      where: { reserva_id: reservaId, estado: "aprobado", eliminado: "no" },
+      attributes: ["id"],
+    });
+    if (pagoAprobado) throw new ConflictError('La reserva ya tiene un pago aprobado', 'PAGO_YA_APROBADO');
     if (!reserva.Viaje) throw new NotFoundError('Viaje asociado a la reserva');
 
     const pasajeros = reserva.Pasajeros || [];
@@ -161,8 +200,7 @@ class PagoService {
 
     // Si no hay credenciales de Mercado Pago configuradas, permitir modo simulación en desarrollo/demo
     if (!effectiveClient) {
-      const allowMock = process.env.ALLOW_MOCK_PAYMENTS !== 'false';
-      if (allowMock) {
+      if (mockPaymentsEnabled()) {
         const externalReference = `MOCK-RESERVA-${reservaId}-${Date.now()}`;
         const nuevoPago = await Pago.create({
           reserva_id: reservaId,
@@ -247,7 +285,9 @@ class PagoService {
           pending: `${effectiveFrontendUrl}/pagos/exitoso`
         },
         auto_return: "approved",
-        notification_url: `${apiBaseUrl}/api/pagos/webhook`
+        // En Marketplace el pago vive en la cuenta de la empresa: el webhook necesita
+        // saber con qué token consultarlo.
+        notification_url: `${(process.env.BASE_URL || apiBaseUrl).replace(/\/+$/, '')}/api/v1/pagos/webhook${isMarketplaceSplit ? `?empresa_id=${empresaId}` : ''}`
       };
 
       // Si la empresa tiene vinculada su cuenta (Marketplace Split),
@@ -298,8 +338,21 @@ class PagoService {
    * Procesa la notificación (webhook/IPN) de Mercado Pago con idempotencia.
    * Si el evento ya fue procesado, se ignora.
    */
-  async procesarWebhook(topic, resourceId, rawPayload = null) {
-    const client = getClient();
+  /** Cliente de MP con el que se creó el pago: el de la empresa (Marketplace) o el de la plataforma. */
+  async clienteParaWebhook(empresaId) {
+    if (empresaId) {
+      const empresa = await Empresa.scope("withSecrets").findOne({
+        where: { id: empresaId, eliminado: "no", mp_vinculado: true },
+        attributes: ["id", "mp_access_token"],
+      });
+      const token = empresa?.mp_access_token?.trim();
+      if (token) return new MercadoPagoConfig({ accessToken: token });
+    }
+    return getClient();
+  }
+
+  async procesarWebhook(topic, resourceId, rawPayload = null, empresaId = null) {
+    const client = await this.clienteParaWebhook(empresaId);
     if (!client) throw new AppError('Mercado Pago no está configurado', 500, 'MP_NOT_CONFIGURED');
 
     const eventKey = `${topic}-${resourceId}`;
@@ -338,6 +391,9 @@ class PagoService {
         });
 
         if (!pago) throw new NotFoundError('Pago');
+        if (empresaId && Number(pago.empresa_id) !== Number(empresaId)) {
+          throw new AppError('El pago no corresponde a la empresa notificada', 400, 'PAGO_EMPRESA_MISMATCH');
+        }
 
         // Idempotencia por payment_id: si ya está aprobado con este payment_id, no actualizar
         if (pago.mp_payment_id === String(resourceId) && pago.estado === "aprobado") {
@@ -345,7 +401,20 @@ class PagoService {
           return { pagoId: pago.id, estado: pago.estado, message: "Pago ya aprobado" };
         }
 
-        const nuevoEstado = this.mapearEstadoMP(estado);
+        let nuevoEstado = this.mapearEstadoMP(estado);
+
+        // Defensa extra: un pago "aprobado" por un monto menor al esperado no aprueba la reserva.
+        const montoPagado = Number(paymentData.transaction_amount);
+        if (nuevoEstado === "aprobado" && !(montoPagado + 0.01 >= Number(pago.monto))) {
+          console.error(JSON.stringify({
+            level: 'error',
+            event: 'payment_amount_mismatch',
+            pagoId: pago.id,
+            esperado: Number(pago.monto),
+            recibido: montoPagado,
+          }));
+          nuevoEstado = "rechazado";
+        }
         await Pago.update(
           {
             estado: nuevoEstado,
@@ -428,11 +497,6 @@ class PagoService {
     };
   }
 
-  async reintentarPago(reservaId, apiBaseUrl, frontendUrl = null) {
-    const estado = await this.obtenerEstadoPago(reservaId);
-    if (estado.pagado) throw new ConflictError('La reserva ya tiene un pago aprobado');
-    return await this.crearPreferencia(reservaId, apiBaseUrl, frontendUrl);
-  }
 
   /**
    * Obtiene las métricas globales de comisiones y facturación para el Super Admin
@@ -557,7 +621,7 @@ class PagoService {
    */
   generarUrlOAuth(empresaId, redirectUri = null) {
     const clientId = process.env.MERCADO_PAGO_CLIENT_ID;
-    const effectiveRedirectUri = redirectUri || process.env.MERCADO_PAGO_REDIRECT_URI || `${process.env.BASE_URL || 'http://localhost:3000'}/api/pagos/oauth/callback`;
+    const effectiveRedirectUri = redirectUri || defaultOAuthRedirectUri();
     
     if (!clientId) {
       return {
@@ -567,7 +631,7 @@ class PagoService {
       };
     }
 
-    const authUrl = `https://auth.mercadopago.com.ar/authorization?client_id=${clientId}&response_type=code&platform_id=mp&state=${empresaId}&redirect_uri=${encodeURIComponent(effectiveRedirectUri)}`;
+    const authUrl = `https://auth.mercadopago.com.ar/authorization?client_id=${clientId}&response_type=code&platform_id=mp&state=${encodeURIComponent(firmarEstadoOAuth(empresaId))}&redirect_uri=${encodeURIComponent(effectiveRedirectUri)}`;
     return {
       configured: true,
       url: authUrl,
@@ -586,7 +650,7 @@ class PagoService {
       throw new AppError("Variables MERCADO_PAGO_CLIENT_ID y MERCADO_PAGO_CLIENT_SECRET no configuradas", 500, "MP_CONFIG_MISSING");
     }
 
-    const effectiveRedirectUri = redirectUri || process.env.MERCADO_PAGO_REDIRECT_URI || `${process.env.BASE_URL || 'http://localhost:3000'}/api/pagos/oauth/callback`;
+    const effectiveRedirectUri = redirectUri || defaultOAuthRedirectUri();
 
     const response = await fetch("https://api.mercadopago.com/oauth/token", {
       method: "POST",
@@ -656,4 +720,8 @@ class PagoService {
   }
 }
 
-module.exports = new PagoService();
+const pagoService = new PagoService();
+pagoService.firmarEstadoOAuth = firmarEstadoOAuth;
+pagoService.verificarEstadoOAuth = verificarEstadoOAuth;
+module.exports = pagoService;
+module.exports.mockPaymentsEnabled = mockPaymentsEnabled;

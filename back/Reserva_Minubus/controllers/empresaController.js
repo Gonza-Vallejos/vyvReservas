@@ -1,12 +1,14 @@
 const empresaService = require("../services/empresaService");
-const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { sendSuccess, sendError, sendList } = require("../utils/responseHandler");
+const { parsePagination } = require("../utils/pagination");
 const { Usuario, UsuarioEmpresa } = require("../models");
 
 // Obtener todas las empresas
 exports.obtenerEmpresas = async (req, res) => {
   try {
-    const empresas = await empresaService.getAll();
-    sendSuccess(res, empresas);
+    const pagination = parsePagination(req);
+    const empresas = await empresaService.getAll(pagination);
+    sendList(res, empresas, pagination);
   } catch (error) {
     sendError(res, "Error al obtener las empresas", 500, error);
   }

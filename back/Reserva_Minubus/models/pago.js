@@ -1,5 +1,6 @@
 "use strict";
 const { Model } = require("sequelize");
+const { decimalField } = require("./types/decimal");
 
 module.exports = (sequelize, DataTypes) => {
   class Pago extends Model {
@@ -30,25 +31,10 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.INTEGER,
         allowNull: true
       },
-      monto: {
-        type: DataTypes.FLOAT,
-        allowNull: false
-      },
-      monto_comision: {
-        type: DataTypes.FLOAT,
-        allowNull: false,
-        defaultValue: 0
-      },
-      monto_empresa: {
-        type: DataTypes.FLOAT,
-        allowNull: false,
-        defaultValue: 0
-      },
-      porcentaje_comision: {
-        type: DataTypes.FLOAT,
-        allowNull: false,
-        defaultValue: 10.0
-      },
+      monto: decimalField(DataTypes, "monto", { allowNull: false }),
+      monto_comision: decimalField(DataTypes, "monto_comision", { allowNull: false, defaultValue: 0 }),
+      monto_empresa: decimalField(DataTypes, "monto_empresa", { allowNull: false, defaultValue: 0 }),
+      porcentaje_comision: decimalField(DataTypes, "porcentaje_comision", { allowNull: false, defaultValue: 10.0, precision: 5 }),
       estado: {
         type: DataTypes.STRING,
         allowNull: false,

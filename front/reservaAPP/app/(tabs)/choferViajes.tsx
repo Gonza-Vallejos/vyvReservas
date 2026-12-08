@@ -57,7 +57,7 @@ const ViajesChofer = () => {
   }
 
   const fetchViajes = useCallback(
-    () => obtenerViajesPorChofer(userInfo?.id).then((res) => res.viajes || []),
+    () => obtenerViajesPorChofer(userInfo?.id),
     [userInfo?.id]
   );
 

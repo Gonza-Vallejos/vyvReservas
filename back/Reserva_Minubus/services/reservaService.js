@@ -1,4 +1,5 @@
-const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Usuario, Empresa, sequelize } = require("../models");
+const { findMaybePaginated, mapResult } = require("../utils/pagination");
+const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Ventas, Usuario, Empresa, sequelize } = require("../models");
 const { Op } = require("sequelize");
 const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError } = require("../utils/AppError");
 const emailService = require("./emailService");
@@ -24,11 +25,12 @@ class ReservaService {
     return pasajeros.map(p => p.numeroAsiento).sort((a, b) => a - b);
   }
 
-  async getAll() {
-    return await Reserva.findAll({
+  async getAll(pagination = null) {
+    return await findMaybePaginated(Reserva, {
       where: { eliminado: "no" },
-      include: [Pasajeros]
-    });
+      include: [Pasajeros],
+      order: [["fechaReserva", "DESC"]],
+    }, pagination);
   }
 
   async getById(id) {
@@ -38,9 +40,10 @@ class ReservaService {
     });
   }
 
-  async getByUsuario(usuarioId) {
-    const reservas = await Reserva.findAll({
+  async getByUsuario(usuarioId, pagination = null) {
+    const result = await findMaybePaginated(Reserva, {
       where: { usuarios_id: usuarioId, eliminado: "no" },
+      order: [["fechaReserva", "DESC"]],
       attributes: ["id", "fechaReserva", "usuarios_id", "viajes_id"],
       include: [
         {
@@ -54,17 +57,18 @@ class ReservaService {
           required: false,
         }
       ]
-    });
+    }, pagination);
+    const reservas = Array.isArray(result) ? result : result.rows;
 
     const viajesIds = reservas.map((r) => r.viajes_id);
-    if (viajesIds.length === 0) return [];
+    if (viajesIds.length === 0) return Array.isArray(result) ? [] : { rows: [], count: result.count };
 
     const viajes = await Viajes.findAll({
       where: { id: viajesIds },
       attributes: ["id", "origenLocalidad", "destinoLocalidad", "horarioSalida", "fechaViaje", "precio", "usuarioEmpresa_id", "medioTransporte_id"],
     });
 
-    return reservas.map((reserva) => {
+    return mapResult(result, (reserva) => {
       const viajeInfo = viajes.find((v) => v.id === reserva.viajes_id);
       const ultimoPago = this.getUltimoPago(reserva.Pagos);
       return {
@@ -166,7 +170,7 @@ class ReservaService {
     const cantPasajerosSolicitados = listaPasajeros.length > 0 ? listaPasajeros.length : 1;
 
     // Transacción gestionada por Sequelize
-    return await sequelize.transaction(async (t) => {
+    const nuevaReserva = await sequelize.transaction(async (t) => {
       // Idempotencia: si ya existe una reserva con la misma clave, devolverla
       if (idempotencyKey) {
         const existente = await Reserva.findOne({
@@ -306,8 +310,19 @@ class ReservaService {
     return nuevaReserva;
   }
 
-  async update(id, updateData) {
-    const [rowsUpdated] = await Reserva.update(updateData, {
+  /**
+   * Actualiza los datos personales de un pasajero. Solo campos explícitos:
+   * nunca reserva_id, numeroAsiento ni eliminado.
+   */
+  async updatePasajero(id, data) {
+    const changes = {
+      nombre: String(data.nombre).trim(),
+      apellido: String(data.apellido).trim(),
+      dni: parseInt(data.dni, 10),
+      ubicacionOrigen: String(data.ubicacionOrigen).trim(),
+      ubicacionDestino: String(data.ubicacionDestino).trim(),
+    };
+    const [rowsUpdated] = await Pasajeros.update(changes, {
       where: { id, eliminado: "no" }
     });
     return rowsUpdated > 0;
@@ -333,24 +348,20 @@ class ReservaService {
         { where: { id }, transaction: t }
       );
 
-      // Soft delete de los pasajeros
-      await Pasajeros.update(
+      // Soft delete de los pasajeros ACTIVOS: solo esos ocupan asiento. Los que se
+      // eliminaron antes de a uno ya devolvieron su lugar (deletePasajero).
+      const [pasajerosLiberados] = await Pasajeros.update(
         { eliminado: "si", deleted_at: new Date() },
         { where: { reserva_id: id, eliminado: "no" }, transaction: t }
       );
 
-      // Reintegrar cupos al viaje
-      const countPasajeros = await Pasajeros.count({
-        where: { reserva_id: id },
-        transaction: t
-      });
-
-      const cantidadAReinstituir = countPasajeros > 0 ? countPasajeros : 1;
-      await Viajes.increment("cantPasajeros", {
-        by: cantidadAReinstituir,
-        where: { id: reserva.viajes_id },
-        transaction: t
-      });
+      if (pasajerosLiberados > 0) {
+        await Viajes.increment("cantPasajeros", {
+          by: pasajerosLiberados,
+          where: { id: reserva.viajes_id },
+          transaction: t
+        });
+      }
 
       return true;
     });
@@ -378,7 +389,11 @@ class ReservaService {
       });
       if (!pasajero) return false;
 
-      const reserva = await Reserva.findByPk(pasajero.reserva_id, { transaction: t });
+      const reserva = await Reserva.findOne({
+        where: { id: pasajero.reserva_id, eliminado: "no" },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
 
       await Pasajeros.update(
         { eliminado: "si", deleted_at: new Date() },
@@ -401,15 +416,39 @@ class ReservaService {
     return await Pasajeros.findAll({ where: { reserva_id: reservaId, eliminado: "no" } });
   }
 
-  async getPasajerosByViaje(viajeId) {
+  /**
+   * Reservas activas de un viaje con sus pasajeros activos. `pagado` indica si la reserva
+   * tiene un pago aprobado (Mercado Pago) o una venta registrada en mostrador.
+   */
+  async getReservasConEstadoDePago(viajeId, { conCliente = false } = {}) {
     const reservas = await Reserva.findAll({
       where: { viajes_id: viajeId, eliminado: "no" },
-      include: [{ model: Pasajeros, where: { eliminado: "no" } }]
+      include: [
+        { model: Pasajeros, required: false, where: { eliminado: "no" } },
+        { model: Pago, required: false, where: { estado: "aprobado", eliminado: "no" }, attributes: ["id"] },
+        { model: Ventas, required: false, attributes: ["id"] },
+        ...(conCliente ? [{ model: Usuario, attributes: ["id", "nombre", "apellido", "email", "telefono"] }] : []),
+      ],
+      order: [["id", "ASC"]],
     });
-    return reservas.flatMap(r => r.Pasajeros || []);
+    return reservas.map((r) => {
+      const { Pagos = [], Ventas: ventas = [], ...reserva } = r.get({ plain: true });
+      return { ...reserva, pagado: Pagos.length > 0 || ventas.length > 0 };
+    });
   }
 
-  async getReservasByEmpresa(empresaId) {
+  /** Pasajeros activos de un viaje, cada uno con `pagado` (el de su reserva). */
+  async getPasajerosByViaje(viajeId) {
+    const reservas = await this.getReservasConEstadoDePago(viajeId);
+    return reservas.flatMap((r) => (r.Pasajeros || []).map((p) => ({ ...p, pagado: r.pagado })));
+  }
+
+  /** Reservas activas de un viaje con pasajeros, cliente y `pagado`. */
+  async getReservasByViaje(viajeId) {
+    return this.getReservasConEstadoDePago(viajeId, { conCliente: true });
+  }
+
+  async getReservasByEmpresa(empresaId, pagination = null) {
     const viajes = await Viajes.findAll({
       where: { eliminado: "no" },
       include: [{
@@ -419,9 +458,9 @@ class ReservaService {
     });
 
     const viajesIds = viajes.map(v => v.id);
-    if (viajesIds.length === 0) return [];
+    if (viajesIds.length === 0) return pagination ? { rows: [], count: 0 } : [];
 
-    return await Reserva.findAll({
+    return await findMaybePaginated(Reserva, {
       where: {
         viajes_id: viajesIds,
         eliminado: "no"
@@ -443,7 +482,7 @@ class ReservaService {
         }
       ],
       order: [["fechaReserva", "DESC"]]
-    });
+    }, pagination);
   }
 }
 

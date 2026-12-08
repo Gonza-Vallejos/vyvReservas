@@ -49,7 +49,7 @@ export default function ModificarUsuario() {
     const cargarDatos = async () => {
       try {
         const datos = await obtenerUsuarioPorId(Number(id));
-        const usuarioData = datos[0];
+        const usuarioData = datos;
 
         setPerfilId(usuarioData.perfil_id);
 
@@ -88,7 +88,7 @@ export default function ModificarUsuario() {
 
       router.push("/(tabs)/perfil");
     } catch (error: any) {
-      const erroresResponse = error?.response?.data?.errores;
+      const erroresResponse = error?.response?.data?.errors;
 
       if (erroresResponse && Array.isArray(erroresResponse)) {
         const erroresFormateados: ErroresUsuario = {};
@@ -98,7 +98,7 @@ export default function ModificarUsuario() {
         setErrores(erroresFormateados);
       } else {
         const mensajeError =
-          error?.response?.data?.error || "Error al actualizar el usuario.";
+          error?.response?.data?.message || "Error al actualizar el usuario.";
         Alert.alert("Error", mensajeError);
       }
     }

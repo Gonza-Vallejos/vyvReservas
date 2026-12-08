@@ -152,8 +152,7 @@ export default function MisReservasScreen() {
     setError(null);
     try {
       const data = await obtenerReservas(userInfo.id);
-      const list = Array.isArray(data) ? data : data?.data || [];
-      setReservas(Array.isArray(list) ? list : []);
+      setReservas(data);
     } catch {
       setError("No pudimos cargar tus reservas. Intentá de nuevo en unos instantes.");
     } finally {
@@ -227,7 +226,7 @@ export default function MisReservasScreen() {
       }
     } catch (err: any) {
       const message =
-        err?.response?.data?.message || err?.response?.data?.mensaje || "Error al iniciar el pago";
+        err?.response?.data?.message || "Error al iniciar el pago";
       Alert.alert("Error", message);
     } finally {
       setPayingId(null);
@@ -259,7 +258,7 @@ export default function MisReservasScreen() {
         Alert.alert("Reserva cancelada", "La reserva fue cancelada correctamente.");
       } catch (err: any) {
         const message =
-          err?.response?.data?.mensaje || err?.response?.data?.message || "No se pudo cancelar la reserva";
+          err?.response?.data?.message || "No se pudo cancelar la reserva";
         Alert.alert("Error", message);
       } finally {
         setCancellingId(null);

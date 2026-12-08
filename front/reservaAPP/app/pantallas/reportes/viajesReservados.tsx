@@ -104,7 +104,7 @@ export default function ViajesMasReservadosScreen() {
 
       <Text style={styles.title}>Viajes más Reservados</Text>
       <Text style={styles.subtitle}>
-        Total de viajes: {data?.totalReservas ?? 0}
+        Total de reservas: {data?.totalReservas ?? 0}
       </Text>
 
       <TextInput

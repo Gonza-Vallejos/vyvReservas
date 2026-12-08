@@ -1,5 +1,6 @@
 "use strict";
 const { Model } = require("sequelize");
+const { decimalField } = require("./types/decimal");
 
 module.exports = (sequelize, DataTypes) => {
   class Empresa extends Model {
@@ -55,11 +56,7 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.INTEGER,
         allowNull: false,
       },
-      comision_porcentaje: {
-        type: DataTypes.FLOAT,
-        allowNull: false,
-        defaultValue: 10.0,
-      },
+      comision_porcentaje: decimalField(DataTypes, "comision_porcentaje", { allowNull: false, defaultValue: 10.0, precision: 5 }),
       mp_user_id: {
         type: DataTypes.STRING,
         allowNull: true,
@@ -91,6 +88,14 @@ module.exports = (sequelize, DataTypes) => {
       sequelize,
       modelName: "Empresa",
       tableName: "Empresa",
+      // Credenciales de Mercado Pago nunca salen por la API.
+      // Usar Empresa.scope("withSecrets") solo en el servicio de pagos.
+      defaultScope: {
+        attributes: { exclude: ["mp_access_token", "mp_refresh_token"] },
+      },
+      scopes: {
+        withSecrets: {},
+      },
     }
   );
 

@@ -141,7 +141,7 @@ const ProfilePage = () => {
       toast.success('Datos guardados correctamente');
       setIsEditing(false);
     } catch (error) {
-      const validationErrors = error.response?.data?.errores;
+      const validationErrors = error.response?.data?.errors;
       const message = validationErrors?.[0]?.msg
         || error.response?.data?.message
         || 'No se pudieron guardar los cambios';

@@ -188,7 +188,7 @@ const MyReservationsPage = () => {
         )
       );
     } catch (err) {
-      const message = err.response?.data?.mensaje || err.response?.data?.message || 'No se pudo cancelar la reserva';
+      const message = err.response?.data?.message || 'No se pudo cancelar la reserva';
       toast.error(message);
     } finally {
       setCancellingId(null);

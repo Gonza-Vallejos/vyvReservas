@@ -41,20 +41,18 @@ export default function CrearVenta() {
   }
   const guardarVenta = async () => {
     try {
-      if (!formaPago || !descuento) {
-        Alert.alert("Campos requeridos", "Por favor completa todos los campos");
+      if (!formaPago.trim()) {
+        Alert.alert("Campo requerido", "Indicá la forma de pago");
         return;
       }
 
+      // Cantidad de pasajes, subtotal, fecha y hora los calcula el servidor.
       const ventaData = {
-        reserva_id: Number(id),
-        formaPago,
-        descuento: Number(descuento),
+        reservaId: Number(id),
+        formaPago: formaPago.trim(),
+        descuento: Number(descuento) || 0,
       };
 
-      // Aquí podrías enviar la info al backend o a otra pantalla
-      console.log("Forma de pago:", formaPago);
-      console.log("Descuento:", descuento);
       await crearVenta(ventaData);
       Alert.alert("Venta registrada", "La venta fue registrada correctamente");
 
@@ -66,8 +64,8 @@ export default function CrearVenta() {
       } else {
         router.replace({ pathname: "/choferReserva" });
       }
-    } catch (error) {
-      Alert.alert("Error", "No se pudo actualizar el pasajero");
+    } catch (error: any) {
+      Alert.alert("Error", error?.response?.data?.message || "No se pudo registrar la venta");
     }
   };
 

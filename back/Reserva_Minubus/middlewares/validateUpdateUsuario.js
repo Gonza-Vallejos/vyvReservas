@@ -1,4 +1,5 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { Usuario } = require("../models");
 
 const validarActualizarUsuario = [
@@ -35,11 +36,18 @@ const validarActualizarUsuario = [
       return true;
     }),
 
+  body("nombre").optional().isString().bail().trim().notEmpty().withMessage("El nombre no puede estar vacío.").isLength({ max: 60 }),
+  body("apellido").optional().isString().bail().trim().notEmpty().withMessage("El apellido no puede estar vacío.").isLength({ max: 60 }),
+  body("dni").optional().isInt({ min: 1, max: 99999999 }).withMessage("El DNI debe tener entre 1 y 8 dígitos.").toInt(),
+
   // Validar usuario
   body("usuario")
     .optional()
-    .isLength({ min: 4 })
-    .withMessage("El usuario debe tener al menos 4 caracteres")
+    .isString()
+    .bail()
+    .trim()
+    .isLength({ min: 4, max: 25 })
+    .withMessage("El usuario debe tener entre 4 y 25 caracteres")
     .custom(async (usuario, { req }) => {
       const usuarioExistente = await Usuario.findOne({ where: { usuario } });
       if (usuarioExistente && usuarioExistente.id !== parseInt(req.params.id)) {
@@ -47,20 +55,6 @@ const validarActualizarUsuario = [
       }
       return true;
     }),
-
-  // Validar contraseña
-  body("contrasenia")
-    .optional()
-    .isLength({ min: 8, max: 12 })
-    .withMessage("debe tener entre 8 y 12 caracteres")
-    .matches(/[A-Z]/)
-    .withMessage("debe contener al menos una letra mayúscula")
-    .matches(/[a-z]/)
-    .withMessage("debe contener al menos una letra minúscula")
-    .matches(/[0-9]/)
-    .withMessage("debe contener al menos un número")
-    .matches(/[@$!%*#_.?&]/)
-    .withMessage("debe contener al menos un carácter especial"),
 
   //validar el perfil
   /* body('perfil_id')
@@ -80,13 +74,7 @@ const validarActualizarUsuario = [
     }),*/
 
   // Manejo de errores
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errores: error.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarActualizarUsuario;

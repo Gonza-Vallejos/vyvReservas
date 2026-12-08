@@ -1,4 +1,5 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { MedioTransporte } = require("../models");
 
 const validarMedioTransporte = [
@@ -79,13 +80,7 @@ const validarMedioTransporte = [
     .withMessage("El ID de la empresa debe ser un número entero."),
 
   // Manejo de errores
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errores: error.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarMedioTransporte;

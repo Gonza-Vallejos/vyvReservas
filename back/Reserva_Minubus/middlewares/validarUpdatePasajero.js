@@ -1,17 +1,25 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { Pasajeros } = require("../models");
+const { Op } = require("sequelize");
 
 const validarActualizacionPasajero = [
   // Validaciones por cada campo de cada persona en el array
   body("nombre")
+    .isString().withMessage("El nombre debe ser texto.")
+    .bail()
     .trim()
+    .isLength({ max: 60 })
     .notEmpty()
     .withMessage("El nombre es requerido.")
     .matches(/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/)
     .withMessage("El nombre solo puede contener letras y espacios."),
 
   body("apellido")
+    .isString().withMessage("El apellido debe ser texto.")
+    .bail()
     .trim()
+    .isLength({ max: 60 })
     .notEmpty()
     .withMessage("El apellido es requerido.")
     .matches(/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/)
@@ -32,7 +40,7 @@ const validarActualizacionPasajero = [
         where: {
           dni: value,
           reserva_id: pasajeroExistente.reserva_id,
-          id: { $ne: req.params.id }, // excluye al pasajero actual
+          id: { [Op.ne]: req.params.id }, // excluye al pasajero actual
           eliminado: "no",
         },
       });
@@ -45,22 +53,22 @@ const validarActualizacionPasajero = [
     }),
 
   body("ubicacionOrigen")
+    .isString().withMessage("La ubicación de origen debe ser texto.")
+    .bail()
     .trim()
+    .isLength({ max: 150 })
     .notEmpty()
     .withMessage("La ubicación de origen es requerida."),
 
   body("ubicacionDestino")
+    .isString().withMessage("La ubicación de destino debe ser texto.")
+    .bail()
     .trim()
+    .isLength({ max: 150 })
     .notEmpty()
     .withMessage("La ubicación de destino es requerida."),
 
-  (req, res, next) => {
-    const errores = validationResult(req);
-    if (!errores.isEmpty()) {
-      return res.status(400).json({ errores: errores.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarActualizacionPasajero;

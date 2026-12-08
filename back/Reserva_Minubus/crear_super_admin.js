@@ -27,14 +27,20 @@ async function crearSuperAdmin() {
     `);
 
     // 2. Definir credenciales del Super Administrador
+    // Las credenciales se leen del entorno: nunca deben quedar en el repositorio.
+    //   ADMIN_PASSWORD=... ADMIN_EMAIL=... node crear_super_admin.js
+    const passwordPlana = process.env.ADMIN_PASSWORD;
+    if (!passwordPlana || passwordPlana.length < 12) {
+      throw new Error('Definí ADMIN_PASSWORD (mínimo 12 caracteres) en el entorno antes de ejecutar este script.');
+    }
     const adminData = {
       nombre: 'Super',
       apellido: 'Admin',
-      dni: 10000001,
-      telefono: '3794000001',
-      email: 'admin@vyvreservas.com',
-      usuario: 'superadmin',
-      passwordPlana: 'Admin123456!',
+      dni: Number(process.env.ADMIN_DNI || 10000001),
+      telefono: process.env.ADMIN_TELEFONO || '3794000001',
+      email: process.env.ADMIN_EMAIL || 'admin@vyvreservas.com',
+      usuario: process.env.ADMIN_USUARIO || 'superadmin',
+      passwordPlana,
       perfil_id: 1, // usuarioAdministrador
     };
 
@@ -95,9 +101,9 @@ async function crearSuperAdmin() {
 
     console.log('\n=========================================');
     console.log('🔑 DATOS DE ACCESO SUPER ADMIN:');
-    console.log('   Usuario:     superadmin');
-    console.log('   Email:       admin@vyvreservas.com');
-    console.log('   Contraseña:  Admin123456!');
+    console.log(`   Usuario:     ${adminData.usuario}`);
+    console.log(`   Email:       ${adminData.email}`);
+    console.log('   Contraseña:  (la definida en ADMIN_PASSWORD)');
     console.log('   Rol:         usuarioAdministrador (ID 1)');
     console.log('=========================================\n');
   } catch (error) {

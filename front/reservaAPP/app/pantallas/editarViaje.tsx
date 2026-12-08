@@ -323,7 +323,7 @@ const EditarViaje = () => {
     } catch (e: any) {
       console.error("Error al editar el viaje:", e);
 
-      const errores = e?.response?.data?.errores;
+      const errores = e?.response?.data?.errors;
 
       if (errores && Array.isArray(errores)) {
         const mensajeError = errores.map((err: any) => err.msg).join("\n");
@@ -334,7 +334,7 @@ const EditarViaje = () => {
         }
       } else {
         const mensajeError =
-          e?.response?.data?.error || "Error al editar el viaje";
+          e?.response?.data?.message || "Error al editar el viaje";
         if (Platform.OS === "web") {
           alert("Error: " + mensajeError);
         } else {
@@ -682,21 +682,20 @@ const EditarViaje = () => {
                             chofer.id
                           );
                           const confirmar = window.confirm(
-                            (dataChofer.message ||
-                              "Viajes cargados correctamente.") +
+                            `${dataChofer.length} viajes asignados.` +
                               "\n\n¿Querés ver los viajes?"
                           );
                           if (confirmar) {
                             router.push({
                               pathname: "/pantallas/viajesChofer",
                               params: {
-                                viajes: JSON.stringify(dataChofer.viajes),
+                                viajes: JSON.stringify(dataChofer),
                               },
                             });
                           }
                         } catch (error: any) {
                           window.alert(
-                            error.response?.data?.error ||
+                            error.response?.data?.message ||
                               "Error al obtener los viajes del chofer."
                           );
                         }
@@ -755,7 +754,7 @@ const EditarViaje = () => {
 
                       Alert.alert(
                         "Información del Chofer",
-                        dataChofer.message || "Viajes cargados correctamente",
+                        `${dataChofer.length} viajes asignados.`,
                         [
                           {
                             text: "Ver viajes",
@@ -763,7 +762,7 @@ const EditarViaje = () => {
                               router.push({
                                 pathname: "/pantallas/viajesChofer",
                                 params: {
-                                  viajes: JSON.stringify(dataChofer.viajes),
+                                  viajes: JSON.stringify(dataChofer),
                                 },
                               });
                             },
@@ -776,7 +775,7 @@ const EditarViaje = () => {
                       );
                     } catch (error: any) {
                       const mensajeError =
-                        error.response?.data?.error ||
+                        error.response?.data?.message ||
                         "Error al obtener los viajes del chofer.";
                       Alert.alert("Error", mensajeError, [{ text: "Cerrar" }]);
                     }
@@ -831,21 +830,20 @@ const EditarViaje = () => {
                           const dataTransporte =
                             await obtenerViajesPorTransporte(transporte.id);
                           const confirmar = window.confirm(
-                            (dataTransporte.message ||
-                              "Viajes cargados correctamente.") +
+                            `${dataTransporte.length} viajes asignados.` +
                               "\n\n¿Querés ver los viajes?"
                           );
                           if (confirmar) {
                             router.push({
                               pathname: "/pantallas/viajesChofer",
                               params: {
-                                viajes: JSON.stringify(dataTransporte.viajes),
+                                viajes: JSON.stringify(dataTransporte),
                               },
                             });
                           }
                         } catch (error: any) {
                           window.alert(
-                            error.response?.data?.error ||
+                            error.response?.data?.message ||
                               "Error al obtener los viajes del transporte."
                           );
                         }
@@ -901,8 +899,7 @@ const EditarViaje = () => {
                       );
                       Alert.alert(
                         "Información del Transporte",
-                        dataTransporte.message ||
-                          "Viajes cargados correctamente",
+                        `${dataTransporte.length} viajes asignados.`,
                         [
                           {
                             text: "Ver viajes",
@@ -910,7 +907,7 @@ const EditarViaje = () => {
                               router.push({
                                 pathname: "/pantallas/viajesChofer",
                                 params: {
-                                  viajes: JSON.stringify(dataTransporte.viajes),
+                                  viajes: JSON.stringify(dataTransporte),
                                 },
                               });
                             },
@@ -920,7 +917,7 @@ const EditarViaje = () => {
                       );
                     } catch (error: any) {
                       const mensajeError =
-                        error.response?.data?.error ||
+                        error.response?.data?.message ||
                         "Error al obtener los viajes del transporte.";
                       Alert.alert("Error", mensajeError, [{ text: "Cerrar" }]);
                     }

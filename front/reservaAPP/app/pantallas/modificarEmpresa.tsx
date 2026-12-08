@@ -35,7 +35,7 @@ export default function ModificarEmpresa() {
     const cargarDatos = async () => {
       try {
         const datos = await obtenerEmpresaPorId(Number(id));
-        const empresaData = datos[0];
+        const empresaData = datos;
 
         setEmpresa({
           nombre: empresaData.nombre ?? "",

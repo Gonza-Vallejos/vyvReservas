@@ -1,10 +1,15 @@
 const transporteService = require("../services/medioTransporteService");
-const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { sendSuccess, sendError, sendList } = require("../utils/responseHandler");
+const { parsePagination } = require("../utils/pagination");
+const { isAdmin } = require("../middlewares/accessControl");
 
 exports.obtenerTransportes = async (req, res) => {
   try {
-    const transportes = await transporteService.getAll();
-    sendSuccess(res, transportes);
+    const pagination = parsePagination(req);
+    const transportes = isAdmin(req.usuario)
+      ? await transporteService.getAll(pagination)
+      : await transporteService.getByEmpresa(req.usuario.id_empresa, pagination);
+    sendList(res, transportes, pagination);
   } catch (error) {
     sendError(res, "Error al obtener los transportes", 500, error);
   }
@@ -12,8 +17,9 @@ exports.obtenerTransportes = async (req, res) => {
 
 exports.obtenerTransportesPorEmpresa = async (req, res) => {
   try {
-    const transportes = await transporteService.getByEmpresa(req.params.id);
-    sendSuccess(res, transportes);
+    const pagination = parsePagination(req);
+    const transportes = await transporteService.getByEmpresa(req.params.id, pagination);
+    sendList(res, transportes, pagination);
   } catch (error) {
     sendError(res, "Error al obtener transportes por empresa", 500, error);
   }
@@ -31,7 +37,12 @@ exports.obtenerTransportePorId = async (req, res) => {
 
 exports.crearTransporte = async (req, res) => {
   try {
-    const nuevo = await transporteService.create(req.body);
+    // Fuera del admin, el transporte siempre se crea en la empresa del usuario.
+    const data = isAdmin(req.usuario)
+      ? req.body
+      : { ...req.body, empresa_id: req.usuario.id_empresa };
+    if (!data.empresa_id) return sendError(res, "La empresa es obligatoria", 400);
+    const nuevo = await transporteService.create(data);
     sendSuccess(res, nuevo, "Transporte creado", 201);
   } catch (error) {
     sendError(res, "Error al crear el transporte", 500, error);
@@ -44,6 +55,13 @@ exports.actualizarTransporte = async (req, res) => {
     if (!actualizado) return sendError(res, "Transporte no encontrado o sin cambios", 404);
     sendSuccess(res, null, "Transporte actualizado y viajes futuros modificados correctamente");
   } catch (error) {
+    if (error.message === "CAPACITY_BELOW_OCCUPIED") {
+      return sendError(
+        res,
+        `No se puede reducir la capacidad: el viaje #${error.details.viajeId} ya tiene ${error.details.ocupados} pasajeros (asiento más alto: ${error.details.asientoMax}).`,
+        409
+      );
+    }
     sendError(res, "Error al actualizar el transporte", 500, error);
   }
 };

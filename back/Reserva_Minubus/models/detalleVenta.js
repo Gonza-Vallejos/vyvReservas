@@ -1,5 +1,6 @@
 "use strict";
 const { Model } = require("sequelize");
+const { decimalField } = require("./types/decimal");
 
 module.exports = (sequelize, DataTypes) => {
   class DetalleVenta extends Model {
@@ -18,17 +19,9 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.STRING,
         allowNull: false,
       },
-      subTotal: {
-        type: DataTypes.FLOAT,
-        allowNull: false,
-      },
-      descuento: {
-        type: DataTypes.FLOAT,
-      },
-      precioFinal: {
-        type: DataTypes.FLOAT,
-        allowNull: false,
-      },
+      subTotal: decimalField(DataTypes, "subTotal", { allowNull: false }),
+      descuento: decimalField(DataTypes, "descuento"),
+      precioFinal: decimalField(DataTypes, "precioFinal", { allowNull: false }),
       ventas_id: {
         type: DataTypes.INTEGER,
         allowNull: false,

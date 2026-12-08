@@ -79,7 +79,7 @@ export default function SearchForm({
       try {
         const data = await obtenerLocalidades();
         if (!isMounted) return;
-        const locationsArray = Array.isArray(data) ? data : data.data || [];
+        const locationsArray = data;
         if (locationsArray.length > 0) {
           const nombres = locationsArray
             .map((l: any) => (typeof l === "string" ? l : l.nombre))

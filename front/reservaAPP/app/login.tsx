@@ -12,7 +12,7 @@ import {
 import { useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useAuth } from "../context/AuthContext";
-import { loginUsuario } from "../services/authService";
+import { loginUsuario, reenviarVerificacion } from "../services/authService";
 import { useTheme } from "@/components/Themed";
 import {
   Button,
@@ -40,6 +40,11 @@ export default function LoginScreen({
   const [contrasenia, setPassword] = useState("");
   const [errorMensaje, setErrorMensaje] = useState("");
   const [loading, setLoading] = useState(false);
+  // Cuenta sin verificar: se ofrece reenviar el email de verificación.
+  const [sinVerificar, setSinVerificar] = useState(false);
+  const [emailReenvio, setEmailReenvio] = useState("");
+  const [reenviando, setReenviando] = useState(false);
+  const [avisoReenvio, setAvisoReenvio] = useState("");
 
   const passwordInputRef = useRef<any>(null);
 
@@ -51,6 +56,7 @@ export default function LoginScreen({
 
     setLoading(true);
     setErrorMensaje("");
+    setSinVerificar(false);
     try {
       const limpioUsuario = usuario.trim();
       const limpiaContrasenia = contrasenia.trim();
@@ -74,15 +80,35 @@ export default function LoginScreen({
         "Error al iniciar sesión:",
         error.response?.data || error.message
       );
+      if (error.response?.data?.code === "EMAIL_NOT_VERIFIED") {
+        setSinVerificar(true);
+        if (usuario.includes("@")) setEmailReenvio(usuario.trim());
+      }
       const mensaje =
         error.response?.data?.message ||
-        error.response?.data?.mensaje ||
         (error.message?.includes("Network")
           ? "Error de conexión con el servidor. Verifica tu internet."
           : "Usuario o contraseña incorrectos");
       setErrorMensaje(mensaje);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleReenviar = async () => {
+    if (!/^\S+@\S+\.\S+$/.test(emailReenvio.trim())) {
+      setErrorMensaje("Ingresá un email válido");
+      return;
+    }
+    setReenviando(true);
+    try {
+      const res = await reenviarVerificacion(emailReenvio.trim());
+      setAvisoReenvio(res?.message || "Si la cuenta existe, te enviamos un nuevo enlace.");
+      setSinVerificar(false);
+    } catch (error: any) {
+      setErrorMensaje(error.response?.data?.message || "No pudimos reenviar el email. Probá más tarde.");
+    } finally {
+      setReenviando(false);
     }
   };
 
@@ -112,6 +138,33 @@ export default function LoginScreen({
           onDismiss={() => setErrorMensaje("")}
           style={{ marginBottom: Spacing.md }}
         />
+      ) : null}
+
+      {avisoReenvio ? (
+        <FeedbackBanner
+          type="success"
+          message={avisoReenvio}
+          onDismiss={() => setAvisoReenvio("")}
+          style={{ marginBottom: Spacing.md }}
+        />
+      ) : null}
+
+      {sinVerificar ? (
+        <View style={{ marginBottom: Spacing.md }}>
+          <InputField
+            label="Email de la cuenta"
+            icon="mail-outline"
+            placeholder="tu@email.com"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            value={emailReenvio}
+            onChangeText={setEmailReenvio}
+          />
+          <Button variant="secondary" fullWidth loading={reenviando} onPress={handleReenviar}>
+            Reenviar email de verificación
+          </Button>
+        </View>
       ) : null}
 
       <InputField

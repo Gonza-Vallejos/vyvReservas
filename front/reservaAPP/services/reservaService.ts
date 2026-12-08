@@ -1,155 +1,45 @@
-import { apiClient } from "./apiClient";
+import { apiClient, datos, TODO } from "./apiClient";
 
-export const crearReserva = async (reservaData: any) => {
-  try {
-    const response = await apiClient.post("/api/reserva", reservaData);
-    return response.data?.data ?? response.data;
-  } catch (error: any) {
-    try {
-      const response = await apiClient.post("/reserva/crearReserva", reservaData);
-      return response.data?.data ?? response.data;
-    } catch {
-      console.error(
-        "Error al crear la reserva",
-        error.response?.data || error.message
-      );
-      throw error;
-    }
-  }
+/** Crea una reserva. Un cliente siempre reserva a su nombre (el backend ignora usuarios_id). */
+export const crearReserva = async (reservaData: any) => datos(await apiClient.post("/reservas", reservaData));
+
+/** Reservas visibles para el usuario de la sesión (cliente: las propias). */
+export const obtenerReservas = async (_usuarioId?: number): Promise<any[]> => {
+  const result = datos(await apiClient.get("/reservas", TODO));
+  return Array.isArray(result) ? result : [];
 };
 
-export const obtenerReservas = async (id?: number): Promise<any> => {
-  try {
-    const params = id ? { id } : {};
-    const response = await apiClient.get("/api/reserva/usuario", { params });
-    const result = response.data?.data ?? response.data;
-    return Array.isArray(result) ? result : [];
-  } catch (error: any) {
-    try {
-      const response = await apiClient.get("/reserva/obtenerReservasPorUsuario", {
-        params: id ? { id } : {},
-      });
-      const result = response.data?.data ?? response.data;
-      return Array.isArray(result) ? result : [];
-    } catch {
-      console.error(
-        "Error al obtener las reservas",
-        error.response?.data || error.message
-      );
-      throw error;
-    }
-  }
+/** Actualiza los datos de un PASAJERO (nombre, apellido, dni, ubicacionOrigen, ubicacionDestino). */
+export const actualizarReserva = async (pasajeroId: number, pasajeroData: any) =>
+  datos(await apiClient.put(`/pasajeros/${pasajeroId}`, pasajeroData));
+
+export const obtenerPasajeroPorId = async (pasajeroId: number) => datos(await apiClient.get(`/pasajeros/${pasajeroId}`));
+
+/** Pasajeros activos del viaje; cada uno trae `pagado`. */
+export const listarPasajeroPorViaje = async (viajeId: number): Promise<any[]> =>
+  datos(await apiClient.get(`/viajes/${viajeId}/pasajeros`)) || [];
+
+export const obtenerReservasPorEmpresa = async (empresaId: number): Promise<any[]> => {
+  const result = datos(await apiClient.get(`/empresas/${empresaId}/reservas`, TODO));
+  return Array.isArray(result) ? result : [];
 };
 
-export const actualizarReserva = async (id: number, pasajeroData: any) => {
-  try {
-    const response = await apiClient.put(`/api/reserva/${id}`, pasajeroData);
-    return response.data?.data ?? response.data;
-  } catch (error: any) {
-    try {
-      const response = await apiClient.put(
-        `/reserva/actualizarReserva/${id}`,
-        pasajeroData
-      );
-      return response.data?.data ?? response.data;
-    } catch {
-      console.error(
-        "Error al actualizar la reserva",
-        error.response?.data || error.message
-      );
-      throw error;
-    }
-  }
-};
+/** Reservas del viaje con Usuario, Pasajeros y `pagado`. */
+export const listarReservasPorViaje = async (viajeId: number): Promise<any[]> =>
+  datos(await apiClient.get(`/viajes/${viajeId}/reservas`)) || [];
 
-export const obtenerPasajeroPorId = async (id: number) => {
-  try {
-    const response = await apiClient.get(`/api/reserva/pasajero/${id}`);
-    return response.data?.data ?? response.data;
-  } catch {
-    const response = await apiClient.get(`/reserva/listarPasajeroPorId/${id}`);
-    return response.data?.data ?? response.data;
-  }
-};
+/** Cancela la reserva (libera los asientos). */
+export const eliminarReserva = async (id: number) => datos(await apiClient.delete(`/reservas/${id}`));
 
-export const listarPasajeroPorViaje = async (id: number) => {
-  try {
-    const response = await apiClient.get(`/api/reserva/viaje/${id}/pasajeros`);
-    return response.data?.data ?? response.data;
-  } catch {
-    const response = await apiClient.get(`/reserva/listarPasajeroPorViaje/${id}`);
-    return response.data?.data ?? response.data;
-  }
-};
+/** [{ reservaId, fechaReserva, usuarios_id, pasajeros, pagado }] */
+export const listarReservasYPasajerosPorViaje = async (viajeId: number) =>
+  (await listarReservasPorViaje(viajeId)).map((r: any) => ({
+    reservaId: r.id,
+    fechaReserva: r.fechaReserva,
+    usuarios_id: r.usuarios_id,
+    pasajeros: r.Pasajeros || [],
+    pagado: r.pagado,
+  }));
 
-export const obtenerReservasPorEmpresa = async (id: number) => {
-  try {
-    const response = await apiClient.get(`/api/reserva/empresa/${id}`);
-    const result = response.data?.data ?? response.data;
-    return Array.isArray(result) ? result : [];
-  } catch {
-    const response = await apiClient.get(`/reserva/obtenerReservasPorEmpresa/${id}`);
-    const result = response.data?.data ?? response.data;
-    return Array.isArray(result) ? result : [];
-  }
-};
-
-export const listarReservasPorViaje = async (id: number) => {
-  try {
-    const response = await apiClient.get(`/api/reserva/viaje/${id}`);
-    const result = response.data?.data ?? response.data;
-    return Array.isArray(result) ? result : [];
-  } catch {
-    const response = await apiClient.get(`/reserva/listarReservasPorViaje/${id}`);
-    const result = response.data?.data ?? response.data;
-    return Array.isArray(result) ? result : [];
-  }
-};
-
-export const eliminarReserva = async (id: number) => {
-  try {
-    const response = await apiClient.delete(`/api/reserva/${id}`);
-    return response.data?.data ?? response.data;
-  } catch (error: any) {
-    try {
-      const response = await apiClient.put(`/reserva/eliminarReserva/${id}`, {});
-      return response.data?.data ?? response.data;
-    } catch {
-      console.error(
-        "Error al eliminar la reserva",
-        error.response?.data || error.message
-      );
-      throw error;
-    }
-  }
-};
-
-export const listarReservasYPasajerosPorViaje = async (id: number) => {
-  try {
-    const response = await apiClient.get(`/api/reserva/viaje/${id}/pasajeros`);
-    return response.data?.data ?? response.data;
-  } catch {
-    const response = await apiClient.get(
-      `/reserva/listarReservasYPasajerosPorViaje/${id}`
-    );
-    return response.data?.data ?? response.data;
-  }
-};
-
-export const eliminarPasajero = async (id: number) => {
-  try {
-    const response = await apiClient.delete(`/api/reserva/pasajero/${id}`);
-    return response.data?.data ?? response.data;
-  } catch (error: any) {
-    try {
-      const response = await apiClient.put(`/reserva/eliminarPasajero/${id}`, {});
-      return response.data?.data ?? response.data;
-    } catch {
-      console.error(
-        "Error al eliminar pasajero",
-        error.response?.data || error.message
-      );
-      throw error;
-    }
-  }
-};
+/** Quita un pasajero de su reserva (libera el asiento). */
+export const eliminarPasajero = async (pasajeroId: number) => datos(await apiClient.delete(`/pasajeros/${pasajeroId}`));

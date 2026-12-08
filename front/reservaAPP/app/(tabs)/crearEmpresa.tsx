@@ -111,7 +111,7 @@ const CrearEmpresa = () => {
       setErroresCampo({});
       router.back();
     } catch (error: any) {
-      const errores = error?.response?.data?.errores;
+      const errores = error?.response?.data?.errors;
       if (errores && Array.isArray(errores)) {
         const erroresPorCampo: Record<string, string> = {};
         errores.forEach((err: any) => {
@@ -123,7 +123,7 @@ const CrearEmpresa = () => {
         Platform.OS === "web" ? alert(mensajeError) : Alert.alert(mensajeError);
       } else {
         const mensajeError =
-          error?.response?.data?.error || "Error al crear la empresa.";
+          error?.response?.data?.message || "Error al crear la empresa.";
         Platform.OS === "web"
           ? alert("Error: " + mensajeError)
           : Alert.alert("Error", mensajeError);
