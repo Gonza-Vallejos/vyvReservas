@@ -1,6 +1,6 @@
 const { Usuario, UsuarioEmpresa, Empresa } = require("../models");
 const bcrypt = require("bcrypt");
-const { v4: uuidv4 } = require("uuid");
+const { randomUUID } = require("crypto");
 const { enviarCorreoVerificacion } = require("../controllers/authController");
 const { PROFILES } = require("../utils/constants");
 
@@ -39,7 +39,7 @@ class UsuarioService {
     const { contrasenia, email } = userData;
     const saltRounds = 10;
     const hashedPassword = await bcrypt.hash(contrasenia, saltRounds);
-    const tokenVerificacion = uuidv4();
+    const tokenVerificacion = randomUUID();
 
     // Solo se aceptan campos explícitos: nunca perfil, verificado, eliminado, tokens, etc.
     const nuevoUsuario = await Usuario.create({
