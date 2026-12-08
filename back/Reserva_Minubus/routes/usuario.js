@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const usuarioController = require('../controllers/usuarioController');
 const validateUsuario = require('../middlewares/validateUsuario');
 const validateUpdateUsuario = require('../middlewares/validateUpdateUsuario');
@@ -47,7 +48,7 @@ router.get('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), usuar
  *       200:
  *         description: Datos del usuario
  */
-router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), requireUsuarioAccess({ staffProfiles: [PROFILES.EMPRESA, PROFILES.MOSTRADOR] }), usuarioController.obtenerUsuarioPorId);
+router.get('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), requireUsuarioAccess({ staffProfiles: [PROFILES.EMPRESA, PROFILES.MOSTRADOR] }), usuarioController.obtenerUsuarioPorId);
 
 /**
  * @swagger
@@ -110,7 +111,7 @@ router.post('/registrar-empleado', autenticarToken, permitirPerfiles(PROFILES.AD
  *       200:
  *         description: Usuario actualizado
  */
-router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), requireUsuarioAccess({ staffProfiles: [PROFILES.EMPRESA] }), validateUpdateUsuario, usuarioController.actualizarUsuario);
+router.put('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), requireUsuarioAccess({ staffProfiles: [PROFILES.EMPRESA] }), validateUpdateUsuario, usuarioController.actualizarUsuario);
 
 /**
  * @swagger
@@ -128,7 +129,7 @@ router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PRO
  *       200:
  *         description: Usuario eliminado
  */
-router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireUsuarioAccess({ allowSelf: false, staffProfiles: [PROFILES.EMPRESA] }), usuarioController.eliminarUsuario);
+router.delete('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireUsuarioAccess({ allowSelf: false, staffProfiles: [PROFILES.EMPRESA] }), usuarioController.eliminarUsuario);
 
 /**
  * @swagger
@@ -165,5 +166,7 @@ router.get('/choferes/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.A
 
 // Alias de compatibilidad para app móvil
 router.post('/crearUsuario', validateUsuario, usuarioController.crearUsuario);
+
+validateIdParams(router, ['id']);
 
 module.exports = router;

@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const reportesController = require('../controllers/reportesController');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
 const { requireSameEmpresa } = require('../middlewares/accessControl');
@@ -71,5 +72,7 @@ router.get('/empresa/:id/ganancia-viajes', autenticarToken, permitirPerfiles(PRO
  *         required: true
  */
 router.get('/empresa/:id/reservas-sin-venta', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireSameEmpresa('id'), reportesController.obtenerUsuariosConReservasSinVenta);
+
+validateIdParams(router, ['id']);
 
 module.exports = router;

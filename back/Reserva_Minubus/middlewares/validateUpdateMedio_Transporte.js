@@ -1,4 +1,5 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { MedioTransporte } = require("../models");
 
 const validarActualizarTransporte = [
@@ -40,13 +41,7 @@ const validarActualizarTransporte = [
     .withMessage("La cantidad de lugares debe ser un número mayor a 10."),
 
   // Manejo de errores
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errores: error.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarActualizarTransporte;

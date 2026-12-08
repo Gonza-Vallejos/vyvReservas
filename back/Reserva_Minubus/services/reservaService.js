@@ -166,7 +166,7 @@ class ReservaService {
     const cantPasajerosSolicitados = listaPasajeros.length > 0 ? listaPasajeros.length : 1;
 
     // Transacción gestionada por Sequelize
-    return await sequelize.transaction(async (t) => {
+    const nuevaReserva = await sequelize.transaction(async (t) => {
       // Idempotencia: si ya existe una reserva con la misma clave, devolverla
       if (idempotencyKey) {
         const existente = await Reserva.findOne({
@@ -344,24 +344,20 @@ class ReservaService {
         { where: { id }, transaction: t }
       );
 
-      // Soft delete de los pasajeros
-      await Pasajeros.update(
+      // Soft delete de los pasajeros ACTIVOS: solo esos ocupan asiento. Los que se
+      // eliminaron antes de a uno ya devolvieron su lugar (deletePasajero).
+      const [pasajerosLiberados] = await Pasajeros.update(
         { eliminado: "si", deleted_at: new Date() },
         { where: { reserva_id: id, eliminado: "no" }, transaction: t }
       );
 
-      // Reintegrar cupos al viaje
-      const countPasajeros = await Pasajeros.count({
-        where: { reserva_id: id },
-        transaction: t
-      });
-
-      const cantidadAReinstituir = countPasajeros > 0 ? countPasajeros : 1;
-      await Viajes.increment("cantPasajeros", {
-        by: cantidadAReinstituir,
-        where: { id: reserva.viajes_id },
-        transaction: t
-      });
+      if (pasajerosLiberados > 0) {
+        await Viajes.increment("cantPasajeros", {
+          by: pasajerosLiberados,
+          where: { id: reserva.viajes_id },
+          transaction: t
+        });
+      }
 
       return true;
     });
@@ -389,7 +385,11 @@ class ReservaService {
       });
       if (!pasajero) return false;
 
-      const reserva = await Reserva.findByPk(pasajero.reserva_id, { transaction: t });
+      const reserva = await Reserva.findOne({
+        where: { id: pasajero.reserva_id, eliminado: "no" },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
 
       await Pasajeros.update(
         { eliminado: "si", deleted_at: new Date() },

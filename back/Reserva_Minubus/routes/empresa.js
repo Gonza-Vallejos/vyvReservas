@@ -1,5 +1,6 @@
 const express = require("express");
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const empresaController = require("../controllers/empresaController");
 const validateEmpresa = require("../middlewares/validateEmpresa");
 const validateUpdateEmpresa = require("../middlewares/validateUpdateEmpresa");
@@ -46,7 +47,7 @@ router.get("/", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), empre
  *         name: id
  *         required: true
  */
-router.get("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa("id"), empresaController.obtenerEmpresaId);
+router.get("/:id(\\d+)", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa("id"), empresaController.obtenerEmpresaId);
 
 /**
  * @swagger
@@ -107,7 +108,7 @@ router.post("/", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), vali
  *               email:
  *                 type: string
  */
-router.put("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa("id"), validateUpdateEmpresa, empresaController.actualizarEmpresa);
+router.put("/:id(\\d+)", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa("id"), validateUpdateEmpresa, empresaController.actualizarEmpresa);
 
 /**
  * @swagger
@@ -122,7 +123,7 @@ router.put("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PRO
  *         name: id
  *         required: true
  */
-router.delete("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), empresaController.eliminarEmpresa);
+router.delete("/:id(\\d+)", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), empresaController.eliminarEmpresa);
 
 /**
  * @swagger
@@ -147,6 +148,8 @@ router.delete("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR),
  *               usuarioId:
  *                 type: integer
  */
-router.put(["/:id/asignar-dueno", "/:id/asignar-dueño"], autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), validateAsignarDueno, empresaController.asignarDueno);
+router.put(["/:id(\\d+)/asignar-dueno", "/:id(\\d+)/asignar-dueño"], autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), validateAsignarDueno, empresaController.asignarDueno);
+
+validateIdParams(router, ['id']);
 
 module.exports = router;

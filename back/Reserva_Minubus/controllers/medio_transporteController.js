@@ -52,6 +52,13 @@ exports.actualizarTransporte = async (req, res) => {
     if (!actualizado) return sendError(res, "Transporte no encontrado o sin cambios", 404);
     sendSuccess(res, null, "Transporte actualizado y viajes futuros modificados correctamente");
   } catch (error) {
+    if (error.message === "CAPACITY_BELOW_OCCUPIED") {
+      return sendError(
+        res,
+        `No se puede reducir la capacidad: el viaje #${error.details.viajeId} ya tiene ${error.details.ocupados} pasajeros (asiento más alto: ${error.details.asientoMax}).`,
+        409
+      );
+    }
     sendError(res, "Error al actualizar el transporte", 500, error);
   }
 };

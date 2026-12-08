@@ -1,4 +1,5 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { Empresa } = require("../models");
 
 const validarActualizarEmpresa = [
@@ -92,13 +93,7 @@ const validarActualizarEmpresa = [
     .withMessage("La localidad_id es requerida."),
 
   // Manejo de errores
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errores: error.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarActualizarEmpresa;

@@ -3,6 +3,7 @@ const router = express.Router();
 const authController = require('../controllers/authController');
 const { autenticarToken } = require('../middlewares/authMiddleware');
 const validateResetContrasenia = require('../middlewares/validateResetContrasenia');
+const V = require('../middlewares/validateRequests');
 
 /**
  * @swagger
@@ -39,7 +40,7 @@ const validateResetContrasenia = require('../middlewares/validateResetContraseni
  *       401:
  *         description: Credenciales inválidas
  */
-router.post('/login', authController.login);
+router.post('/login', V.login, authController.login);
 router.get('/me', autenticarToken, authController.currentSession);
 router.post('/logout', authController.logout);
 
@@ -50,7 +51,7 @@ router.post('/logout', authController.logout);
  *     summary: Verificar cuenta vía email (Redirige)
  *     tags: [Auth]
  */
-router.get('/verificar/:token', authController.verificarEmail);
+router.get('/verificar/:token', V.tokenVerificacion, authController.verificarEmail);
 
 /**
  * @swagger
@@ -59,7 +60,7 @@ router.get('/verificar/:token', authController.verificarEmail);
  *     summary: Verificar cuenta vía API
  *     tags: [Auth]
  */
-router.get('/verificar-final/:token', authController.verificarFinal);
+router.get('/verificar-final/:token', V.tokenVerificacion, authController.verificarFinal);
 
 /**
  * @swagger
@@ -80,7 +81,7 @@ router.get('/verificar-final/:token', authController.verificarFinal);
  *                 type: string
  *                 example: usuario113@example.com
  */
-router.post('/recuperar-contrasenia', authController.solicitarRecuperacion);
+router.post('/recuperar-contrasenia', V.recuperarContrasenia, authController.solicitarRecuperacion);
 
 /**
  * @swagger

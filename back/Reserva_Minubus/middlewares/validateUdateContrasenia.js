@@ -1,4 +1,5 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { passwordRule } = require("../validators/password");
 
 const validarActualizarContrasenia = [
@@ -6,13 +7,7 @@ const validarActualizarContrasenia = [
     .isString().withMessage("La contraseña actual es requerida.")
     .notEmpty().withMessage("La contraseña actual es requerida."),
   passwordRule("nuevaContrasenia"),
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errors: error.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarActualizarContrasenia;

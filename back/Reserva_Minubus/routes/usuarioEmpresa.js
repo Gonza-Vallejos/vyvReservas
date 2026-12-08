@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const usuarioEmpresa = require('../controllers/usuarioEmpresaController');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
 const { requireSameEmpresa } = require('../middlewares/accessControl');
@@ -75,5 +76,7 @@ router.delete('/desasociar/:id', autenticarToken, permitirPerfiles(PROFILES.ADMI
  *         required: true
  */
 router.get('/empresa/:id/usuarios', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireSameEmpresa('id'), usuarioEmpresa.obtenerUsuariosPorEmpresa);
+
+validateIdParams(router, ['id', 'empresaId']);
 
 module.exports = router;

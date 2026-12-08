@@ -1,4 +1,5 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { Usuario } = require("../models");
 const { passwordRule } = require("../validators/password");
 const { PROFILES } = require("../constants/permissions");
@@ -36,13 +37,7 @@ const validarEmpleado = [
     .isIn([PROFILES.CHOFER, PROFILES.MOSTRADOR]).withMessage("El perfil del empleado debe ser chofer o mostrador."),
   body("empresa_id").optional({ values: "falsy" }).isInt({ min: 1 }).toInt(),
   passwordRule("contrasenia"),
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errors: error.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarEmpleado;

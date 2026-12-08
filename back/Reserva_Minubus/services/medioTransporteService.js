@@ -1,4 +1,4 @@
-const { MedioTransporte, Viajes } = require("../models");
+const { MedioTransporte, Viajes, Pasajeros, Reserva, sequelize } = require("../models");
 const { Op } = require("sequelize");
 
 class MedioTransporteService {
@@ -33,28 +33,57 @@ class MedioTransporteService {
   }
 
   async update(id, data) {
-    const { cantLugares } = data;
     const hoy = new Date().toISOString().split("T")[0];
+    const nuevaCapacidad = data.cantLugares !== undefined ? Number(data.cantLugares) : undefined;
 
-    // empresa_id y eliminado no se pueden cambiar por esta vía.
-    const [rowsUpdated] = await MedioTransporte.update(data, {
-      where: { id, eliminado: "no" },
-      fields: ["nombre", "patente", "marca", "cantLugares"],
-    });
+    return await sequelize.transaction(async (t) => {
+      const transporte = await MedioTransporte.findOne({
+        where: { id, eliminado: "no" },
+        transaction: t,
+        lock: t.LOCK.UPDATE,
+      });
+      if (!transporte) return false;
 
-    if (rowsUpdated > 0 && cantLugares !== undefined) {
-      // Actualizar cantPasajeros en los viajes futuros
-      await Viajes.update(
-        { cantPasajeros: cantLugares },
-        {
-          where: {
-            medioTransporte_id: id,
-            fechaViaje: { [Op.gte]: hoy }
+      // Al cambiar la capacidad, los lugares libres de cada viaje futuro se recalculan
+      // a partir de los pasajeros activos: nunca se "regalan" asientos ya vendidos.
+      let ajustes = [];
+      if (nuevaCapacidad !== undefined && nuevaCapacidad !== transporte.cantLugares) {
+        const viajesFuturos = await Viajes.findAll({
+          where: { medioTransporte_id: id, eliminado: "no", fechaViaje: { [Op.gte]: hoy } },
+          transaction: t,
+          lock: t.LOCK.UPDATE,
+        });
+
+        for (const viaje of viajesFuturos) {
+          const pasajeros = await Pasajeros.findAll({
+            attributes: ["numeroAsiento"],
+            where: { eliminado: "no" },
+            include: [{ model: Reserva, where: { viajes_id: viaje.id, eliminado: "no" }, attributes: [] }],
+            raw: true,
+            transaction: t,
+          });
+          const ocupados = pasajeros.length;
+          const asientoMax = pasajeros.reduce((m, p) => Math.max(m, Number(p.numeroAsiento) || 0), 0);
+          if (nuevaCapacidad < ocupados || nuevaCapacidad < asientoMax) {
+            const error = new Error("CAPACITY_BELOW_OCCUPIED");
+            error.details = { viajeId: viaje.id, ocupados, asientoMax };
+            throw error;
           }
+          ajustes.push({ viaje, libres: nuevaCapacidad - ocupados });
         }
-      );
-    }
-    return rowsUpdated > 0;
+      }
+
+      // empresa_id y eliminado no se pueden cambiar por esta vía.
+      await transporte.update(data, {
+        fields: ["nombre", "patente", "marca", "cantLugares"],
+        transaction: t,
+      });
+
+      for (const { viaje, libres } of ajustes) {
+        await viaje.update({ cantPasajeros: libres }, { transaction: t });
+      }
+      return true;
+    });
   }
 
   async delete(id) {

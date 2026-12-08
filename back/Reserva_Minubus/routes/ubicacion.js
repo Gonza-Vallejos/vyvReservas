@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const ubicacionController = require('../controllers/ubicacionController');
 
 /**
@@ -66,5 +67,7 @@ router.get('/provincias/:id', ubicacionController.obtenerProvinciasId);
 // Rutas de compatibilidad para app móvil
 router.get('/obtenerLocalidad', ubicacionController.obtenerLocalidades);
 router.get('/obtenerProvincia', ubicacionController.obtenerProvincias);
+
+validateIdParams(router, ['id']);
 
 module.exports = router;

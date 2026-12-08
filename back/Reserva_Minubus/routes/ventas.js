@@ -1,8 +1,10 @@
 const express = require('express');
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const ventasController = require('../controllers/ventasController');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
 const { requireReservaAccess, requirePasajeroAccess } = require('../middlewares/accessControl');
+const V = require('../middlewares/validateRequests');
 
 /**
  * @swagger
@@ -35,7 +37,7 @@ router.get('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), venta
  *         name: id
  *         required: true
  */
-router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), ventasController.obtenerVentasPorId);
+router.get('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), ventasController.obtenerVentasPorId);
 
 /**
  * @swagger
@@ -61,7 +63,7 @@ router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), ve
  *                 type: string
  *                 example: "Efectivo"
  */
-router.post('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR), requireReservaAccess((req) => req.body?.reserva_id), ventasController.crearVenta);
+router.post('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR), V.crearVenta, requireReservaAccess((req) => req.body?.reserva_id), ventasController.crearVenta);
 
 /**
  * @swagger
@@ -72,7 +74,7 @@ router.post('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFI
  *     security:
  *       - bearerAuth: []
  */
-router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), ventasController.actualizarVentas);
+router.put('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), ventasController.actualizarVentas);
 
 /**
  * @swagger
@@ -83,7 +85,7 @@ router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), ve
  *     security:
  *       - bearerAuth: []
  */
-router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), ventasController.eliminarVentas);
+router.delete('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), ventasController.eliminarVentas);
 
 /**
  * @swagger
@@ -128,5 +130,7 @@ router.get('/existe/reserva/:id', autenticarToken, permitirPerfiles(PROFILES.ADM
  *       - bearerAuth: []
  */
 router.get('/existe/pasajero/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR, PROFILES.CHOFER), requirePasajeroAccess('id'), ventasController.existeVentaPorPasajero);
+
+validateIdParams(router, ['id']);
 
 module.exports = router;

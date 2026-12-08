@@ -151,8 +151,8 @@ app.use((req, res, next) => {
 
   next();
 });
-app.use(express.json());
-app.use(express.urlencoded({ extended: false }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: false, limit: '100kb' }));
 app.use(cookieParser());
 app.use((req, res, next) => {
   const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
@@ -215,7 +215,12 @@ app.use((err, req, res, next) => {
     requestId: req.requestId,
     ...appLogger.errorDetails(err),
   });
-  sendError(res, err.message || 'Error interno del servidor', err.status || 500, err);
+  const status = err.status || err.statusCode || 500;
+  // En producción no se exponen mensajes internos de errores 5xx.
+  const message = status >= 500 && process.env.NODE_ENV === 'production'
+    ? 'Error interno del servidor'
+    : (err.message || 'Error interno del servidor');
+  sendError(res, message, status, err);
 });
 
 // Server Configuration

@@ -1,14 +1,21 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { MedioTransporte } = require("../models");
 
 // Middleware para validar y sanitizar los datos del viaje
 const validarActualizarViaje = [
   body("origenLocalidad")
+    .isString().withMessage("El origen debe ser texto.")
+    .bail()
     .trim()
+    .isLength({ max: 100 }).withMessage("El origen es demasiado largo.")
     .notEmpty()
     .withMessage("El origen es requerido."),
   body("destinoLocalidad")
+    .isString().withMessage("El destino debe ser texto.")
+    .bail()
     .trim()
+    .isLength({ max: 100 }).withMessage("El destino es demasiado largo.")
     .notEmpty()
     .withMessage("El destino es requerido."),
   body("horarioSalida")
@@ -23,15 +30,13 @@ const validarActualizarViaje = [
     .withMessage("El formato de la fecha no es válido.")
     .toDate(),
   body("precio")
-    .isFloat({ min: 0 })
+    .isFloat({ min: 0, max: 10000000 })
     .withMessage("El precio debe ser un número positivo.")
     .notEmpty()
     .withMessage("El precio es requerido."),
   body("usuarioEmpresa_id")
-    .isInt()
-    .withMessage(
-      "El identificador del medio de transporte debe ser un número entero."
-    )
+    .isInt({ min: 1 })
+    .withMessage("Debés seleccionar un chofer válido.")
     .notEmpty()
     .withMessage("El nombre del chofer es requerido."),
   body("medioTransporte_id")
@@ -52,15 +57,7 @@ const validarActualizarViaje = [
     }),
 
   // Manejar los errores de validación
-  (req, res, next) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-      console.log(errors.array());
-
-      return res.status(400).json({ errors: errors.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarActualizarViaje;

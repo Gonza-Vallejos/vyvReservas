@@ -1,4 +1,5 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { Reserva, Usuario, Viajes } = require("../models");
 
 const validarReserva = [
@@ -42,14 +43,14 @@ const validarReserva = [
       return true;
     }),
 
+  body("idempotencyKey")
+    .optional({ values: "falsy" })
+    .isString().withMessage("idempotencyKey debe ser texto.")
+    .isLength({ max: 100 }),
+  body("fechaReserva").optional({ values: "falsy" }).isISO8601().withMessage("fechaReserva no es una fecha válida."),
+
   // Manejo de errores
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errores: error.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarReserva;

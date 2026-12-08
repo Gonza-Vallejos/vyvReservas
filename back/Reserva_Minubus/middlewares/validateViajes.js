@@ -1,14 +1,21 @@
-const { body, validationResult } = require("express-validator");
+const { body } = require("express-validator");
+const { handleValidation } = require("./validate");
 const { MedioTransporte } = require("../models");
 
 // Middleware para validar y sanitizar los datos del viaje
 const validarViaje = [
   body("origenLocalidad")
+    .isString().withMessage("El origen debe ser texto.")
+    .bail()
     .trim()
+    .isLength({ max: 100 }).withMessage("El origen es demasiado largo.")
     .notEmpty()
     .withMessage("El origen es requerido."),
   body("destinoLocalidad")
+    .isString().withMessage("El destino debe ser texto.")
+    .bail()
     .trim()
+    .isLength({ max: 100 }).withMessage("El destino es demasiado largo.")
     .notEmpty()
     .withMessage("El destino es requerido."),
   body("horarioSalida")
@@ -29,10 +36,14 @@ const validarViaje = [
     .withMessage("El formato de la fecha no es válido.")
     .toDate(),
   body("precio")
-    .isFloat({ min: 0 })
+    .isFloat({ min: 0, max: 10000000 })
     .withMessage("El precio debe ser un número positivo.")
     .notEmpty()
     .withMessage("El precio es requerido."),
+  body("usuarioEmpresa_id")
+    .isInt({ min: 1 })
+    .withMessage("Debés seleccionar un chofer válido.")
+    .toInt(),
   body("medioTransporte_id")
     .isInt()
     .withMessage(
@@ -51,13 +62,7 @@ const validarViaje = [
     }),
 
   // Manejar los errores de validación
-  (req, res, next) => {
-    const error = validationResult(req);
-    if (!error.isEmpty()) {
-      return res.status(400).json({ errors: error.array() });
-    }
-    next();
-  },
+  handleValidation,
 ];
 
 module.exports = validarViaje;

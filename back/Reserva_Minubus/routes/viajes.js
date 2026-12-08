@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const viajesController = require('../controllers/viajesController');
 const validateViaje = require('../middlewares/validateViajes');
 const validateUpdateViaje = require('../middlewares/validateUpdateViajes');
@@ -65,7 +66,7 @@ router.get('/disponibles', viajesController.obtenerViajesDisponibles);
  *         name: id
  *         required: true
  */
-router.get('/:id/asientos', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.CHOFER, PROFILES.CLIENTE), viajesController.obtenerAsientosOcupados);
+router.get('/:id(\\d+)/asientos', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.CHOFER, PROFILES.CLIENTE), viajesController.obtenerAsientosOcupados);
 
 /**
  * @swagger
@@ -80,7 +81,7 @@ router.get('/:id/asientos', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR
  *         name: id
  *         required: true
  */
-router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE), viajesController.obtenerViajePorId);
+router.get('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE), viajesController.obtenerViajePorId);
 
 /**
  * @swagger
@@ -126,7 +127,7 @@ router.post('/', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.
  *     security:
  *       - bearerAuth: []
  */
-router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireViajeAccess(), validateUpdateViaje, transporteDelBody, viajesController.actualizarViajes);
+router.put('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireViajeAccess(), validateUpdateViaje, transporteDelBody, viajesController.actualizarViajes);
 
 /**
  * @swagger
@@ -137,7 +138,7 @@ router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILE
  *     security:
  *       - bearerAuth: []
  */
-router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireViajeAccess(), viajesController.eliminarViajes);
+router.delete('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireViajeAccess(), viajesController.eliminarViajes);
 
 /**
  * @swagger
@@ -177,5 +178,7 @@ router.get('/viajesDisponible', viajesController.obtenerViajesDisponibles);
 router.get('/obtenerViajesId/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE), viajesController.obtenerViajePorId);
 router.get('/asientos/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.CHOFER, PROFILES.CLIENTE), viajesController.obtenerAsientosOcupados);
 router.get('/obtenerAsientosOcupados/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.CHOFER, PROFILES.CLIENTE), viajesController.obtenerAsientosOcupados);
+
+validateIdParams(router, ['id']);
 
 module.exports = router;

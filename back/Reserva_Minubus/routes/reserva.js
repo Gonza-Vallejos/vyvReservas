@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const reservaController = require('../controllers/reservaController');
 const validateReserva = require('../middlewares/validateReserva');
 const validatePasajero = require('../middlewares/validatePasajero');
@@ -26,6 +27,7 @@ const prepararReserva = (req, res, next) => {
   return requireViajeAccess((r) => r.body?.viajes_id)(req, res, next);
 };
 
+const V = require('../middlewares/validateRequests');
 const ALL_RESERVA = [PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.EMPRESA, PROFILES.MOSTRADOR];
 
 /**
@@ -70,7 +72,7 @@ router.get('/usuario', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR,
  *         name: id
  *         required: true
  */
-router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireReservaAccess(), reservaController.obtenerReservaPorId);
+router.get('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireReservaAccess(), reservaController.obtenerReservaPorId);
 
 /**
  * @swagger
@@ -109,7 +111,7 @@ router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PRO
  *                     dni:
  *                       type: integer
  */
-router.post('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), prepararReserva, validateReserva, validatePasajero, reservaController.crearReserva);
+router.post('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), V.normalizarPasajeros, prepararReserva, validateReserva, validatePasajero, reservaController.crearReserva);
 
 /**
  * @swagger
@@ -120,7 +122,7 @@ router.post('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFI
  *     security:
  *       - bearerAuth: []
  */
-router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.EMPRESA, PROFILES.MOSTRADOR, PROFILES.CLIENTE), requirePasajeroAccess('id'), validateUpdatePasajero, reservaController.actualizarReserva);
+router.put('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.EMPRESA, PROFILES.MOSTRADOR, PROFILES.CLIENTE), requirePasajeroAccess('id'), validateUpdatePasajero, reservaController.actualizarReserva);
 
 /**
  * @swagger
@@ -131,7 +133,7 @@ router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.EMPRESA, PROFILES.
  *     security:
  *       - bearerAuth: []
  */
-router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.EMPRESA, PROFILES.MOSTRADOR, PROFILES.CLIENTE), requireReservaAccess(), reservaController.eliminarReserva);
+router.delete('/:id(\\d+)', autenticarToken, permitirPerfiles(PROFILES.EMPRESA, PROFILES.MOSTRADOR, PROFILES.CLIENTE), requireReservaAccess(), reservaController.eliminarReserva);
 
 /**
  * @swagger
@@ -153,7 +155,7 @@ router.delete('/pasajero/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINI
  *     security:
  *       - bearerAuth: []
  */
-router.get('/:id/pasajeros', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.CLIENTE), requireReservaAccess(), reservaController.listarPasajerosPorReserva);
+router.get('/:id(\\d+)/pasajeros', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.CLIENTE), requireReservaAccess(), reservaController.listarPasajerosPorReserva);
 
 /**
  * @swagger
@@ -189,7 +191,7 @@ router.get('/viaje/:id/pasajeros', autenticarToken, permitirPerfiles(PROFILES.AD
 router.get('/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireSameEmpresa('id'), reservaController.obtenerReservasPorEmpresa);
 
 // Rutas de compatibilidad para endpoints de la app móvil
-router.post('/crearReserva', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE), prepararReserva, validateReserva, validatePasajero, reservaController.crearReserva);
+router.post('/crearReserva', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE), V.normalizarPasajeros, prepararReserva, validateReserva, validatePasajero, reservaController.crearReserva);
 router.get('/obtenerReservasPorUsuario', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.EMPRESA, PROFILES.MOSTRADOR), reservaController.obtenerReservasPorUsuario);
 router.put('/actualizarReserva/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE), requirePasajeroAccess('id'), validateUpdatePasajero, reservaController.actualizarReserva);
 router.put('/eliminarReserva/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.CLIENTE), requireReservaAccess(), reservaController.eliminarReserva);
@@ -200,5 +202,7 @@ router.get('/listarPasajeroPorViaje/:id', autenticarToken, permitirPerfiles(PROF
 router.get('/listarReservasPorViaje/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.CHOFER, PROFILES.EMPRESA), requireViajeAccess(), reservaController.listarPasajerosPorViaje);
 router.get('/listarReservasYPasajerosPorViaje/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.CHOFER, PROFILES.EMPRESA), requireViajeAccess(), reservaController.listarPasajerosPorViaje);
 router.get('/obtenerReservasPorEmpresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireSameEmpresa('id'), reservaController.obtenerReservasPorEmpresa);
+
+validateIdParams(router, ['id']);
 
 module.exports = router;

@@ -1,8 +1,10 @@
 const express = require('express');
 const router = express.Router();
+const { validateIdParams } = require('../middlewares/validate');
 const pagoController = require('../controllers/pagoController');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
 const { requireReservaAccess, requireSameEmpresa } = require('../middlewares/accessControl');
+const V = require('../middlewares/validateRequests');
 
 /**
  * @swagger
@@ -30,7 +32,7 @@ const { requireReservaAccess, requireSameEmpresa } = require('../middlewares/acc
  *               reserva_id:
  *                 type: integer
  */
-router.post('/crear-preferencia', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), requireReservaAccess((req) => req.body?.reserva_id), pagoController.crearPreferencia);
+router.post('/crear-preferencia', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), V.crearPreferencia, requireReservaAccess((req) => req.body?.reserva_id), pagoController.crearPreferencia);
 
 /**
  * @swagger
@@ -104,7 +106,7 @@ router.get('/metricas-comisiones', autenticarToken, permitirPerfiles(PROFILES.AD
  *     security:
  *       - bearerAuth: []
  */
-router.put('/comision-empresa/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), pagoController.actualizarComisionEmpresa);
+router.put('/comision-empresa/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), V.comisionEmpresa, pagoController.actualizarComisionEmpresa);
 
 /**
  * @swagger
@@ -126,7 +128,7 @@ router.get('/oauth/url/:empresaId', autenticarToken, permitirPerfiles(PROFILES.A
  *     security:
  *       - bearerAuth: []
  */
-router.post('/oauth/vincular/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa('empresaId'), pagoController.vincularMercadoPago);
+router.post('/oauth/vincular/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa('empresaId'), V.vincularMercadoPago, pagoController.vincularMercadoPago);
 
 /**
  * @swagger
@@ -138,5 +140,7 @@ router.post('/oauth/vincular/:empresaId', autenticarToken, permitirPerfiles(PROF
  *       - bearerAuth: []
  */
 router.delete('/oauth/desvincular/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa('empresaId'), pagoController.desvincularMercadoPago);
+
+validateIdParams(router, ['reservaId', 'empresaId']);
 
 module.exports = router;

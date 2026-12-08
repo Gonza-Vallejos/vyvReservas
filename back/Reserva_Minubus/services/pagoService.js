@@ -260,7 +260,9 @@ class PagoService {
           pending: `${effectiveFrontendUrl}/pagos/exitoso`
         },
         auto_return: "approved",
-        notification_url: `${(process.env.BASE_URL || apiBaseUrl).replace(/\/+$/, '')}/api/pagos/webhook`
+        // En Marketplace el pago vive en la cuenta de la empresa: el webhook necesita
+        // saber con qué token consultarlo.
+        notification_url: `${(process.env.BASE_URL || apiBaseUrl).replace(/\/+$/, '')}/api/pagos/webhook${isMarketplaceSplit ? `?empresa_id=${empresaId}` : ''}`
       };
 
       // Si la empresa tiene vinculada su cuenta (Marketplace Split),
@@ -311,8 +313,21 @@ class PagoService {
    * Procesa la notificación (webhook/IPN) de Mercado Pago con idempotencia.
    * Si el evento ya fue procesado, se ignora.
    */
-  async procesarWebhook(topic, resourceId, rawPayload = null) {
-    const client = getClient();
+  /** Cliente de MP con el que se creó el pago: el de la empresa (Marketplace) o el de la plataforma. */
+  async clienteParaWebhook(empresaId) {
+    if (empresaId) {
+      const empresa = await Empresa.scope("withSecrets").findOne({
+        where: { id: empresaId, eliminado: "no", mp_vinculado: true },
+        attributes: ["id", "mp_access_token"],
+      });
+      const token = empresa?.mp_access_token?.trim();
+      if (token) return new MercadoPagoConfig({ accessToken: token });
+    }
+    return getClient();
+  }
+
+  async procesarWebhook(topic, resourceId, rawPayload = null, empresaId = null) {
+    const client = await this.clienteParaWebhook(empresaId);
     if (!client) throw new AppError('Mercado Pago no está configurado', 500, 'MP_NOT_CONFIGURED');
 
     const eventKey = `${topic}-${resourceId}`;
@@ -351,6 +366,9 @@ class PagoService {
         });
 
         if (!pago) throw new NotFoundError('Pago');
+        if (empresaId && Number(pago.empresa_id) !== Number(empresaId)) {
+          throw new AppError('El pago no corresponde a la empresa notificada', 400, 'PAGO_EMPRESA_MISMATCH');
+        }
 
         // Idempotencia por payment_id: si ya está aprobado con este payment_id, no actualizar
         if (pago.mp_payment_id === String(resourceId) && pago.estado === "aprobado") {
