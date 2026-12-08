@@ -7,12 +7,15 @@ import axios from 'axios';
  *  - en producción, vercel.json reenvía /api/* al backend de Render;
  *  - en desarrollo, el proxy de vite.config.js hace lo mismo.
  * Así la cookie de sesión (httpOnly) es de primera parte y no hace falta CORS.
- * VITE_API_URL permite apuntar a otro backend (por ejemplo http://localhost:3000/api/v1).
+ * En desarrollo, VITE_API_URL permite apuntar a otro backend (por ejemplo http://localhost:3000/api/v1).
  *
  * La sesión vive en una cookie httpOnly que pone el backend: el token NUNCA se guarda
  * en el navegador (localStorage es legible por cualquier script inyectado).
  */
-const rawApiUrl = (import.meta.env.VITE_API_URL || '/api/v1').trim().replace(/\/+$/, '');
+// En producción SIEMPRE el mismo dominio (vercel.json reenvía /api a Render): si se llamara
+// a Render directo, la cookie de sesión sería de terceros y el navegador no la mandaría.
+// VITE_API_URL solo se respeta en desarrollo.
+const rawApiUrl = ((import.meta.env.DEV && import.meta.env.VITE_API_URL) || '/api/v1').trim().replace(/\/+$/, '');
 // Compatibilidad con la configuración vieja (VITE_API_URL=https://…/api): se agrega /v1.
 const API_URL = rawApiUrl.endsWith('/api') ? `${rawApiUrl}/v1` : rawApiUrl;
 
