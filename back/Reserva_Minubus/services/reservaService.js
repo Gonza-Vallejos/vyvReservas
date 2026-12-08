@@ -1,3 +1,4 @@
+const { findMaybePaginated, mapResult } = require("../utils/pagination");
 const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Usuario, Empresa, sequelize } = require("../models");
 const { Op } = require("sequelize");
 const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError } = require("../utils/AppError");
@@ -24,11 +25,12 @@ class ReservaService {
     return pasajeros.map(p => p.numeroAsiento).sort((a, b) => a - b);
   }
 
-  async getAll() {
-    return await Reserva.findAll({
+  async getAll(pagination = null) {
+    return await findMaybePaginated(Reserva, {
       where: { eliminado: "no" },
-      include: [Pasajeros]
-    });
+      include: [Pasajeros],
+      order: [["fechaReserva", "DESC"]],
+    }, pagination);
   }
 
   async getById(id) {
@@ -38,9 +40,10 @@ class ReservaService {
     });
   }
 
-  async getByUsuario(usuarioId) {
-    const reservas = await Reserva.findAll({
+  async getByUsuario(usuarioId, pagination = null) {
+    const result = await findMaybePaginated(Reserva, {
       where: { usuarios_id: usuarioId, eliminado: "no" },
+      order: [["fechaReserva", "DESC"]],
       attributes: ["id", "fechaReserva", "usuarios_id", "viajes_id"],
       include: [
         {
@@ -54,17 +57,18 @@ class ReservaService {
           required: false,
         }
       ]
-    });
+    }, pagination);
+    const reservas = Array.isArray(result) ? result : result.rows;
 
     const viajesIds = reservas.map((r) => r.viajes_id);
-    if (viajesIds.length === 0) return [];
+    if (viajesIds.length === 0) return Array.isArray(result) ? [] : { rows: [], count: result.count };
 
     const viajes = await Viajes.findAll({
       where: { id: viajesIds },
       attributes: ["id", "origenLocalidad", "destinoLocalidad", "horarioSalida", "fechaViaje", "precio", "usuarioEmpresa_id", "medioTransporte_id"],
     });
 
-    return reservas.map((reserva) => {
+    return mapResult(result, (reserva) => {
       const viajeInfo = viajes.find((v) => v.id === reserva.viajes_id);
       const ultimoPago = this.getUltimoPago(reserva.Pagos);
       return {
@@ -420,7 +424,7 @@ class ReservaService {
     return reservas.flatMap(r => r.Pasajeros || []);
   }
 
-  async getReservasByEmpresa(empresaId) {
+  async getReservasByEmpresa(empresaId, pagination = null) {
     const viajes = await Viajes.findAll({
       where: { eliminado: "no" },
       include: [{
@@ -430,9 +434,9 @@ class ReservaService {
     });
 
     const viajesIds = viajes.map(v => v.id);
-    if (viajesIds.length === 0) return [];
+    if (viajesIds.length === 0) return pagination ? { rows: [], count: 0 } : [];
 
-    return await Reserva.findAll({
+    return await findMaybePaginated(Reserva, {
       where: {
         viajes_id: viajesIds,
         eliminado: "no"
@@ -454,7 +458,7 @@ class ReservaService {
         }
       ],
       order: [["fechaReserva", "DESC"]]
-    });
+    }, pagination);
   }
 }
 

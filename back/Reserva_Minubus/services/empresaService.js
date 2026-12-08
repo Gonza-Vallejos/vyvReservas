@@ -1,9 +1,11 @@
+const { findMaybePaginated, mapResult } = require("../utils/pagination");
 const { Empresa, Usuario } = require("../models");
 
 class EmpresaService {
-  async getAll() {
-    const empresas = await Empresa.findAll({
+  async getAll(pagination = null) {
+    const empresas = await findMaybePaginated(Empresa, {
       where: { eliminado: "no" },
+      order: [["id", "ASC"]],
       attributes: { exclude: ["eliminado"] },
       include: [
         {
@@ -14,8 +16,8 @@ class EmpresaService {
           attributes: ["id", "nombre", "apellido", "email", "usuario", "telefono", "perfil_id"]
         }
       ]
-    });
-    return empresas.map((emp) => {
+    }, pagination);
+    return mapResult(empresas, (emp) => {
       const json = emp.toJSON();
       const dueno = json.Usuarios?.[0] || null;
       return {

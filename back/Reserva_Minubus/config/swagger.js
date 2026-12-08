@@ -4,14 +4,14 @@ const options = {
   definition: {
     openapi: '3.0.0',
     info: {
-      title: 'Reserva Minubus API',
+      title: 'V&V Reservas API — rutas OBSOLETAS (usar /api/v1)',
       version: '1.0.0',
       description: 'Documentación de la API de Reserva de Minubus',
     },
     servers: [
       {
-        url: 'http://localhost:3000',
-        description: 'Servidor Local',
+        url: '/',
+        description: 'Servidor actual',
       },
     ],
     components: {

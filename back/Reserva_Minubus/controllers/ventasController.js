@@ -1,10 +1,12 @@
 const ventasService = require("../services/ventasService");
-const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { sendSuccess, sendError, sendList } = require("../utils/responseHandler");
+const { parsePagination } = require("../utils/pagination");
 
 exports.obtenerVentas = async (req, res) => {
   try {
-    const ventas = await ventasService.getAll();
-    sendSuccess(res, ventas);
+    const pagination = parsePagination(req);
+    const ventas = await ventasService.getAll(pagination);
+    sendList(res, ventas, pagination);
   } catch (error) {
     sendError(res, "Error al obtener las ventas", 500, error);
   }

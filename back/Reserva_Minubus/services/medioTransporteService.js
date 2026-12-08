@@ -1,13 +1,15 @@
+const { findMaybePaginated, mapResult } = require("../utils/pagination");
 const { MedioTransporte, Viajes, Pasajeros, Reserva, sequelize } = require("../models");
 const { Op } = require("sequelize");
 
 class MedioTransporteService {
-  async getAll() {
-    const list = await MedioTransporte.findAll({
+  async getAll(pagination = null) {
+    const list = await findMaybePaginated(MedioTransporte, {
       where: { eliminado: "no" },
-      attributes: { exclude: ["eliminado"] }
-    });
-    return list.map(v => v.get({ plain: true }));
+      attributes: { exclude: ["eliminado"] },
+      order: [["id", "ASC"]],
+    }, pagination);
+    return mapResult(list, v => v.get({ plain: true }));
   }
 
   async getById(id) {
@@ -18,12 +20,13 @@ class MedioTransporteService {
     return item ? item.get({ plain: true }) : null;
   }
 
-  async getByEmpresa(empresaId) {
-    const list = await MedioTransporte.findAll({
+  async getByEmpresa(empresaId, pagination = null) {
+    const list = await findMaybePaginated(MedioTransporte, {
       where: { empresa_id: empresaId, eliminado: "no" },
-      attributes: { exclude: ["eliminado"] }
-    });
-    return list.map(v => v.get({ plain: true }));
+      attributes: { exclude: ["eliminado"] },
+      order: [["id", "ASC"]],
+    }, pagination);
+    return mapResult(list, v => v.get({ plain: true }));
   }
 
   async create(data) {

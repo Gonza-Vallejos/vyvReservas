@@ -1,12 +1,14 @@
 const usuarioService = require("../services/usuarioService");
-const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { sendSuccess, sendError, sendList } = require("../utils/responseHandler");
+const { parsePagination } = require("../utils/pagination");
 const { isAdmin } = require("../middlewares/accessControl");
 
 // Obtener todos los usuarios
 exports.obtenerUsuarios = async (req, res) => {
   try {
-    const usuarios = await usuarioService.getAll();
-    sendSuccess(res, usuarios);
+    const pagination = parsePagination(req);
+    const usuarios = await usuarioService.getAll(pagination);
+    sendList(res, usuarios, pagination);
   } catch (error) {
     sendError(res, "Error al obtener los usuarios", 500, error);
   }

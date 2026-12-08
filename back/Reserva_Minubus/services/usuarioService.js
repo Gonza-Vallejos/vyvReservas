@@ -1,13 +1,14 @@
+const { findMaybePaginated, mapResult } = require("../utils/pagination");
 const { Usuario, UsuarioEmpresa, Empresa } = require("../models");
 const bcrypt = require("bcrypt");
-const { randomUUID } = require("crypto");
-const { enviarCorreoVerificacion } = require("../controllers/authController");
+const authService = require("./authService");
 const { PROFILES } = require("../utils/constants");
 
 class UsuarioService {
-  async getAll() {
-    const usuarios = await Usuario.findAll({
+  async getAll(pagination = null) {
+    const usuarios = await findMaybePaginated(Usuario, {
       where: { eliminado: "no" },
+      order: [["id", "ASC"]],
       attributes: { exclude: ["eliminado"] },
       include: [
         {
@@ -16,8 +17,8 @@ class UsuarioService {
           required: false
         }
       ]
-    });
-    return usuarios.map((u) => {
+    }, pagination);
+    return mapResult(usuarios, (u) => {
       const json = u.toJSON();
       return {
         ...json,
@@ -39,7 +40,7 @@ class UsuarioService {
     const { contrasenia, email } = userData;
     const saltRounds = 10;
     const hashedPassword = await bcrypt.hash(contrasenia, saltRounds);
-    const tokenVerificacion = randomUUID();
+    const { token: tokenVerificacion, hash: tokenHash } = authService.newVerificationToken();
 
     // Solo se aceptan campos explícitos: nunca perfil, verificado, eliminado, tokens, etc.
     const nuevoUsuario = await Usuario.create({
@@ -52,10 +53,10 @@ class UsuarioService {
       contrasenia: hashedPassword,
       perfil_id: PROFILES.CLIENTE,
       verificado: false,
-      tokenVerificacion: tokenVerificacion,
+      tokenVerificacion: tokenHash,
     });
 
-    await enviarCorreoVerificacion(email, tokenVerificacion);
+    await authService.sendVerificationEmail(nuevoUsuario.email, tokenVerificacion);
     return nuevoUsuario;
   }
 

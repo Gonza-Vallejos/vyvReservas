@@ -79,7 +79,20 @@ const sendError = (res, message = 'Error interno del servidor', status = 500, er
   });
 };
 
+/**
+ * Respuesta de listado: array simple o paginado ({ rows, count } + meta).
+ */
+const sendList = (res, result, pagination, message = 'Operación exitosa') => {
+  if (Array.isArray(result) || !pagination) return sendSuccess(res, result, message);
+  const { buildMeta } = require('./pagination');
+  return res.status(200).json({
+    ...normalizeResponse(result.rows, message),
+    meta: buildMeta(pagination, result.count),
+  });
+};
+
 module.exports = {
   sendSuccess,
+  sendList,
   sendError,
 };

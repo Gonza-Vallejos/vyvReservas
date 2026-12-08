@@ -9,6 +9,7 @@ const {
   requireViajeAccess,
   requireTransporteAccess,
   requireSameEmpresa,
+  requireUsuarioAccess,
   isAdmin,
 } = require('../middlewares/accessControl');
 
@@ -18,13 +19,7 @@ const transporteDelBody = (req, res, next) => {
   return requireTransporteAccess((r) => r.body.medioTransporte_id)(req, res, next);
 };
 
-// Un chofer solo puede ver sus propios viajes.
-const choferPropio = (req, res, next) => {
-  if (req.usuario.perfil_id === PROFILES.CHOFER && Number(req.params.id) !== Number(req.usuario.id)) {
-    return res.status(403).json({ success: false, message: 'No tenés acceso a este recurso', code: 'REQUEST_ERROR' });
-  }
-  next();
-};
+
 
 /**
  * @swagger
@@ -160,7 +155,7 @@ router.get('/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRA
  *     security:
  *       - bearerAuth: []
  */
-router.get('/chofer/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.CHOFER, PROFILES.EMPRESA), choferPropio, viajesController.obtenerViajesPorChofer);
+router.get('/chofer/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.CHOFER, PROFILES.EMPRESA), requireUsuarioAccess({ staffProfiles: [PROFILES.EMPRESA, PROFILES.MOSTRADOR] }), viajesController.obtenerViajesPorChofer);
 
 /**
  * @swagger

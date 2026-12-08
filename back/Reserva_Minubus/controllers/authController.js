@@ -63,6 +63,13 @@ exports.login = async (req, res) => {
     if (error.message === "USER_NOT_FOUND" || error.message === "INVALID_PASSWORD") {
       return sendError(res, "Credenciales inválidas", 401);
     }
+    if (error.message === "EMAIL_NOT_VERIFIED") {
+      return res.status(403).json({
+        success: false,
+        message: "Tenés que verificar tu email antes de iniciar sesión. Revisá tu correo o pedí un nuevo enlace.",
+        code: "EMAIL_NOT_VERIFIED",
+      });
+    }
     sendError(res, "Error en el servidor", 500, error);
   }
 };
@@ -109,17 +116,24 @@ exports.verificarFinal = async (req, res) => {
   }
 };
 
-exports.enviarCorreoVerificacion = async (email, token) => {
-  await authService.sendVerificationEmail(email, token);
+exports.reenviarVerificacion = async (req, res) => {
+  try {
+    await authService.resendVerification(req.body.email);
+  } catch (error) {
+    appLogger.error("resend_verification_failed", { requestId: req.requestId, ...appLogger.errorDetails(error) });
+  }
+  // Misma respuesta siempre: no revela si el email existe.
+  sendSuccess(res, null, "Si la cuenta existe y no está verificada, te enviamos un nuevo enlace.");
 };
 
 exports.solicitarRecuperacion = async (req, res) => {
   try {
     await authService.requestPasswordReset(req.body.email);
-    sendSuccess(res, null, "Si el correo está registrado, recibirás un enlace.");
   } catch (error) {
-    sendError(res, "Error al procesar la solicitud", 500, error);
+    appLogger.error("password_reset_request_failed", { requestId: req.requestId, ...appLogger.errorDetails(error) });
   }
+  // Misma respuesta siempre: no revela si el email existe.
+  sendSuccess(res, null, "Si el correo está registrado, recibirás un enlace.");
 };
 
 exports.resetearContrasenia = async (req, res) => {

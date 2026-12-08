@@ -1,11 +1,13 @@
+const { findMaybePaginated, mapResult } = require("../utils/pagination");
 const { Ventas, DetalleVenta, Reserva, Viajes, Pasajeros, MedioTransporte, Empresa } = require("../models");
 
 class VentasService {
-  async getAll() {
-    return await Ventas.findAll({
+  async getAll(pagination = null) {
+    return await findMaybePaginated(Ventas, {
       where: { eliminado: "no" },
-      include: [DetalleVenta]
-    });
+      include: [DetalleVenta],
+      order: [["id", "DESC"]],
+    }, pagination);
   }
 
   async getById(id) {

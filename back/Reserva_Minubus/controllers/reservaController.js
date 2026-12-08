@@ -1,15 +1,34 @@
 const reservaService = require("../services/reservaService");
-const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { sendSuccess, sendError, sendList } = require("../utils/responseHandler");
+const { parsePagination } = require("../utils/pagination");
 const appLogger = require("../utils/logger");
-const { isAdmin } = require("../middlewares/accessControl");
+const { isAdmin, isCliente } = require("../middlewares/accessControl");
 
 exports.obtenerReservas = async (req, res) => {
   try {
     // Solo el admin ve todas; empresa y mostrador ven las de su empresa.
+    const pagination = parsePagination(req);
     const reservas = isAdmin(req.usuario)
-      ? await reservaService.getAll()
-      : await reservaService.getReservasByEmpresa(req.usuario.id_empresa);
-    sendSuccess(res, reservas);
+      ? await reservaService.getAll(pagination)
+      : await reservaService.getReservasByEmpresa(req.usuario.id_empresa, pagination);
+    sendList(res, reservas, pagination);
+  } catch (error) {
+    sendError(res, "Error al obtener las reservas", 500, error);
+  }
+};
+
+/**
+ * GET /api/v1/reservas — colección filtrada según quién pregunta:
+ * admin → todas; empresa/mostrador → las de su empresa; cliente → las propias.
+ */
+exports.listarReservas = async (req, res) => {
+  try {
+    const pagination = parsePagination(req);
+    let reservas;
+    if (isAdmin(req.usuario)) reservas = await reservaService.getAll(pagination);
+    else if (isCliente(req.usuario)) reservas = await reservaService.getByUsuario(req.usuario.id, pagination);
+    else reservas = await reservaService.getReservasByEmpresa(req.usuario.id_empresa, pagination);
+    sendList(res, reservas, pagination);
   } catch (error) {
     sendError(res, "Error al obtener las reservas", 500, error);
   }
@@ -29,8 +48,9 @@ exports.obtenerReservasPorUsuario = async (req, res) => {
   try {
     // Solo el admin puede consultar las reservas de otro usuario.
     const usuarioId = (isAdmin(req.usuario) && req.query.id) || req.usuario.id;
-    const reservas = await reservaService.getByUsuario(usuarioId);
-    sendSuccess(res, reservas);
+    const pagination = parsePagination(req);
+    const reservas = await reservaService.getByUsuario(usuarioId, pagination);
+    sendList(res, reservas, pagination);
   } catch (error) {
     sendError(res, "Error al obtener las reservas del usuario", 500, error);
   }
@@ -142,8 +162,9 @@ exports.listarPasajerosPorViaje = async (req, res) => {
 
 exports.obtenerReservasPorEmpresa = async (req, res) => {
   try {
-    const reservas = await reservaService.getReservasByEmpresa(req.params.id);
-    sendSuccess(res, reservas);
+    const pagination = parsePagination(req);
+    const reservas = await reservaService.getReservasByEmpresa(req.params.id, pagination);
+    sendList(res, reservas, pagination);
   } catch (error) {
     sendError(res, "Error al obtener reservas por empresa", 500, error);
   }

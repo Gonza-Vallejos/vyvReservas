@@ -1,3 +1,4 @@
+const { findMaybePaginated, mapResult } = require("../utils/pagination");
 const { Viajes, MedioTransporte, UsuarioEmpresa, Usuario, Reserva, Empresa, Pasajeros } = require("../models");
 const { Op } = require("sequelize");
 const appLogger = require("../utils/logger");
@@ -16,9 +17,10 @@ const pick = (obj, keys) =>
   Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
 class ViajesService {
-  async getAll() {
-    const list = await Viajes.findAll({
+  async getAll(pagination = null) {
+    const list = await findMaybePaginated(Viajes, {
       where: { eliminado: "no" },
+      order: [["fechaViaje", "DESC"], ["horarioSalida", "ASC"]],
       include: [
         MedioTransporte,
         {
@@ -26,8 +28,8 @@ class ViajesService {
           include: [{ model: Usuario, attributes: ['id', 'nombre', 'apellido', 'email', 'telefono'] }]
         }
       ]
-    });
-    return list.map(v => v.get({ plain: true }));
+    }, pagination);
+    return mapResult(list, v => v.get({ plain: true }));
   }
 
   async getById(id) {
@@ -37,7 +39,7 @@ class ViajesService {
     });
   }
 
-  async getAvailable(origen, destino, fecha) {
+  async getAvailable(origen, destino, fecha, pagination = null) {
     const ahora = new Date();
     const hoyStr = ahora.toISOString().split("T")[0];
 
@@ -61,7 +63,7 @@ class ViajesService {
       where.destinoLocalidad = { [Op.iLike || Op.like]: `%${destino}%` };
     }
 
-    const viajes = await Viajes.findAll({
+    const viajes = await findMaybePaginated(Viajes, {
       where,
       order: [['fechaViaje', 'ASC'], ['horarioSalida', 'ASC']],
       include: [
@@ -70,10 +72,10 @@ class ViajesService {
           include: [{ model: Empresa, attributes: ['nombre', 'email'] }]
         }
       ]
-    });
-    
+    }, pagination);
+
     // Convert to plain objects to avoid circular references
-    return viajes.map(v => v.get({ plain: true }));
+    return mapResult(viajes, v => v.get({ plain: true }));
   }
 
   async create(rawData) {
@@ -193,9 +195,10 @@ class ViajesService {
     return rowsUpdated > 0;
   }
 
-  async getByEmpresa(empresaId) {
-    const list = await Viajes.findAll({
+  async getByEmpresa(empresaId, pagination = null) {
+    const list = await findMaybePaginated(Viajes, {
       where: { eliminado: "no" },
+      order: [["fechaViaje", "DESC"], ["horarioSalida", "ASC"]],
       include: [
         {
           model: MedioTransporte,
@@ -206,17 +209,17 @@ class ViajesService {
           include: [{ model: Usuario, attributes: ['id', 'nombre', 'apellido', 'email', 'telefono'] }]
         }
       ]
-    });
-    return list.map(v => v.get({ plain: true }));
+    }, pagination);
+    return mapResult(list, v => v.get({ plain: true }));
   }
 
   async getByChofer(id) {
     // Buscar si el id provisto es de usuario o de usuarioEmpresa
-    const asoc = await UsuarioEmpresa.findOne({
-      where: {
-        [Op.or]: [{ id: id }, { id_usuario: id }]
-      }
-    });
+    // Primero se interpreta como id de USUARIO (chofer); por compatibilidad,
+    // si no hay asociación con ese usuario se acepta el id de la asociación.
+    const asoc =
+      (await UsuarioEmpresa.findOne({ where: { id_usuario: id } })) ||
+      (await UsuarioEmpresa.findOne({ where: { id } }));
 
     const whereClause = { eliminado: "no" };
     if (asoc) {

@@ -4,6 +4,7 @@ const authController = require('../controllers/authController');
 const { autenticarToken } = require('../middlewares/authMiddleware');
 const validateResetContrasenia = require('../middlewares/validateResetContrasenia');
 const V = require('../middlewares/validateRequests');
+const { emailLimiter } = require('../middlewares/rateLimiters');
 
 /**
  * @swagger
@@ -81,7 +82,28 @@ router.get('/verificar-final/:token', V.tokenVerificacion, authController.verifi
  *                 type: string
  *                 example: usuario113@example.com
  */
-router.post('/recuperar-contrasenia', V.recuperarContrasenia, authController.solicitarRecuperacion);
+router.post('/recuperar-contrasenia', emailLimiter, V.recuperarContrasenia, authController.solicitarRecuperacion);
+
+/**
+ * @swagger
+ * /api/auth/reenviar-verificacion:
+ *   post:
+ *     summary: Reenviar el email de verificación de cuenta
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email]
+ *             properties:
+ *               email: { type: string, format: email }
+ *     responses:
+ *       200: { description: Respuesta idéntica exista o no la cuenta }
+ *       429: { description: Demasiados pedidos }
+ */
+router.post('/reenviar-verificacion', emailLimiter, V.recuperarContrasenia, authController.reenviarVerificacion);
 
 /**
  * @swagger

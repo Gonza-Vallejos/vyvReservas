@@ -1,13 +1,15 @@
 const transporteService = require("../services/medioTransporteService");
-const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { sendSuccess, sendError, sendList } = require("../utils/responseHandler");
+const { parsePagination } = require("../utils/pagination");
 const { isAdmin } = require("../middlewares/accessControl");
 
 exports.obtenerTransportes = async (req, res) => {
   try {
+    const pagination = parsePagination(req);
     const transportes = isAdmin(req.usuario)
-      ? await transporteService.getAll()
-      : await transporteService.getByEmpresa(req.usuario.id_empresa);
-    sendSuccess(res, transportes);
+      ? await transporteService.getAll(pagination)
+      : await transporteService.getByEmpresa(req.usuario.id_empresa, pagination);
+    sendList(res, transportes, pagination);
   } catch (error) {
     sendError(res, "Error al obtener los transportes", 500, error);
   }
@@ -15,8 +17,9 @@ exports.obtenerTransportes = async (req, res) => {
 
 exports.obtenerTransportesPorEmpresa = async (req, res) => {
   try {
-    const transportes = await transporteService.getByEmpresa(req.params.id);
-    sendSuccess(res, transportes);
+    const pagination = parsePagination(req);
+    const transportes = await transporteService.getByEmpresa(req.params.id, pagination);
+    sendList(res, transportes, pagination);
   } catch (error) {
     sendError(res, "Error al obtener transportes por empresa", 500, error);
   }

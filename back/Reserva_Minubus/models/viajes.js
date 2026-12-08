@@ -1,5 +1,6 @@
 "use strict";
 const { Model } = require("sequelize");
+const { decimalField } = require("./types/decimal");
 
 module.exports = (sequelize, DataTypes) => {
   class Viajes extends Model {
@@ -47,10 +48,7 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.DATE,
         allowNull: false,
       },
-      precio: {
-        type: DataTypes.FLOAT,
-        allowNull: false,
-      },
+      precio: decimalField(DataTypes, "precio", { allowNull: false }),
       cantPasajeros: {
         type: DataTypes.INTEGER,
         allowNull: false,
