@@ -8,7 +8,7 @@ exports.obtenerViajes = async (req, res) => {
   try {
     const pagination = parsePagination(req);
     const viajes = isAdmin(req.usuario)
-      ? await viajesService.getAll(pagination)
+      ? await viajesService.getAll(pagination, { empresaId: req.query.empresaId || null })
       : await viajesService.getByEmpresa(req.usuario.id_empresa, pagination);
     sendList(res, viajes, pagination);
   } catch (error) {

@@ -7,7 +7,7 @@ const { isAdmin } = require("../middlewares/accessControl");
 exports.obtenerUsuarios = async (req, res) => {
   try {
     const pagination = parsePagination(req);
-    const usuarios = await usuarioService.getAll(pagination);
+    const usuarios = await usuarioService.getAll(pagination, { empresaId: req.query.empresaId || null });
     sendList(res, usuarios, pagination);
   } catch (error) {
     sendError(res, "Error al obtener los usuarios", 500, error);

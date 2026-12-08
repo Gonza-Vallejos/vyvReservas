@@ -27,7 +27,7 @@ const E = [
   ["post", "/auth/resetear-contrasenia/{token}", "Cambiar contraseña con el token del email", null, { tag: "Auth", body: "ResetContrasenia", params: [{ name: "token", in: "path", required: true, schema: { type: "string", pattern: "^[a-f0-9]{64}$" } }] }],
 
   // Usuarios
-  ["get", "/usuarios", "Listar usuarios", ["admin"], { tag: "Usuarios", list: true }],
+  ["get", "/usuarios", "Listar usuarios (con su empresa)", ["admin"], { tag: "Usuarios", list: true, empresaFilter: true }],
   ["post", "/usuarios", "Registrarse como cliente (envía email de verificación)", null, { tag: "Usuarios", body: "Registro", created: true }],
   ["get", "/usuarios/{id}", "Ver usuario (propio; admin; dueño/mostrador sobre su personal)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Usuarios", params: [idParam()] }],
   ["patch", "/usuarios/{id}", "Actualizar datos (también PUT)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Usuarios", params: [idParam()], body: "UsuarioUpdate" }],
@@ -74,7 +74,7 @@ const E = [
   ["get", "/transportes/{id}/estado", "¿Tiene reservas en viajes futuros?", ["admin", "empresa", "mostrador"], { tag: "Transportes", params: [idParam()] }],
 
   // Viajes
-  ["get", "/viajes", "Listar viajes (admin: todos; resto: de su empresa)", ["admin", "empresa", "mostrador"], { tag: "Viajes", list: true }],
+  ["get", "/viajes", "Listar viajes (admin: todos; resto: de su empresa)", ["admin", "empresa", "mostrador"], { tag: "Viajes", list: true, empresaFilter: true }],
   ["get", "/viajes/disponibles", "Buscar viajes con lugar (público)", null, { tag: "Viajes", list: true, query: ["origen", "destino", "fecha"] }],
   ["post", "/viajes", "Crear viaje", ["empresa", "mostrador"], { tag: "Viajes", body: "Viaje", created: true }],
   ["get", "/viajes/{id}", "Ver viaje", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Viajes", params: [idParam()] }],
@@ -85,7 +85,7 @@ const E = [
   ["get", "/viajes/{id}/reservas", "Reservas del viaje con pasajeros y cliente", ["admin", "empresa", "mostrador"], { tag: "Viajes", params: [idParam()] }],
 
   // Reservas
-  ["get", "/reservas", "Listar reservas (admin: todas; empresa/mostrador: de su empresa; cliente: propias)", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", list: true }],
+  ["get", "/reservas", "Listar reservas (admin: todas; empresa/mostrador: de su empresa; cliente: propias)", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", list: true, empresaFilter: true }],
   ["post", "/reservas", "Crear reserva (el cliente reserva siempre a su nombre)", ["admin", "mostrador", "cliente"], { tag: "Reservas", body: "Reserva", created: true }],
   ["get", "/reservas/{id}", "Ver reserva", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", params: [idParam()] }],
   ["delete", "/reservas/{id}", "Cancelar reserva (libera los asientos)", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", params: [idParam()] }],
@@ -237,6 +237,9 @@ for (const [method, path, summary, roles, o = {}] of E) {
     parameters: [
       ...(o.params || []),
       ...(o.query || []).map((name) => ({ name, in: "query", schema: { type: "string" } })),
+      ...(o.empresaFilter ? [
+        { name: "empresaId", in: "query", schema: { type: "integer", minimum: 1 }, description: "Solo admin: limita el listado a una empresa. Para el resto se ignora." },
+      ] : []),
       ...(o.list ? [
         { name: "page", in: "query", schema: { type: "integer", minimum: 1, default: 1 } },
         { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },

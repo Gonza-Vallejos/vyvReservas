@@ -6,7 +6,11 @@ const { PROFILES } = require("../utils/constants");
 const { NotFoundError, AuthorizationError } = require("../utils/AppError");
 
 class UsuarioService {
-  async getAll(pagination = null) {
+  /**
+   * Listado para el admin: cada usuario con su empresa (si tiene).
+   * Con `empresaId` devuelve solo los usuarios asociados a esa empresa.
+   */
+  async getAll(pagination = null, { empresaId = null } = {}) {
     const usuarios = await findMaybePaginated(Usuario, {
       where: { eliminado: "no" },
       order: [["id", "ASC"]],
@@ -14,17 +18,22 @@ class UsuarioService {
       include: [
         {
           model: UsuarioEmpresa,
-          attributes: ["id_empresa"],
-          required: false
+          attributes: ["id", "id_empresa"],
+          where: empresaId ? { id_empresa: empresaId } : undefined,
+          required: Boolean(empresaId),
+          include: [{ model: Empresa, attributes: ["id", "nombre"], required: false }]
         }
       ]
     }, pagination);
     return mapResult(usuarios, (u) => {
-      const json = u.toJSON();
+      const { UsuarioEmpresas, ...json } = u.toJSON();
+      const empresa = UsuarioEmpresas?.[0]?.Empresa || null;
+      const idEmpresa = UsuarioEmpresas?.[0]?.id_empresa || null;
       return {
         ...json,
-        id_empresa: json.UsuarioEmpresas?.[0]?.id_empresa || null,
-        idEmpresa: json.UsuarioEmpresas?.[0]?.id_empresa || null
+        empresa: empresa ? { id: empresa.id, nombre: empresa.nombre } : null,
+        id_empresa: idEmpresa,
+        idEmpresa
       };
     });
   }
