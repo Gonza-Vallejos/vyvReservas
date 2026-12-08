@@ -1,5 +1,8 @@
 const pagoService = require("../services/pagoService");
+const cobrosService = require("../services/cobrosService");
 const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { parsePagination, buildMeta } = require("../utils/pagination");
+const { isAdmin } = require("../middlewares/accessControl");
 const crypto = require("crypto");
 
 /**
@@ -206,5 +209,28 @@ exports.oauthCallback = async (req, res) => {
   } catch (error) {
     console.error("Error en callback OAuth de Mercado Pago:", error.message);
     return volver("error");
+  }
+};
+
+/**
+ * GET /api/v1/pagos — pagos online y cobros de mostrador, con resumen y totales por día.
+ * El admin ve todo (o ?empresaId=); el dueño de una empresa, solo lo suyo.
+ */
+exports.listarCobros = async (req, res) => {
+  try {
+    const pagination = parsePagination(req);
+    const { desde, hasta, estado, tipo } = req.query;
+    const empresaId = isAdmin(req.usuario) ? req.query.empresaId || null : req.usuario.id_empresa;
+    const r = await cobrosService.listar({ desde, hasta, estado, tipo, empresaId }, pagination);
+    res.status(200).json({
+      success: true,
+      message: "Pagos obtenidos",
+      data: r.rows,
+      meta: buildMeta(pagination, r.count),
+      resumen: r.resumen,
+      porDia: r.porDia,
+    });
+  } catch (error) {
+    sendError(res, "Error al obtener los pagos", 500, error);
   }
 };

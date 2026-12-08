@@ -47,7 +47,7 @@ class VentasService {
 
       const ahora = new Date();
       const venta = await Ventas.create(
-        { reserva_id, totalVentas: pasajes, fecha: ahora, hora: ahora.toTimeString().slice(0, 8) },
+        { reserva_id, totalVentas: pasajes, fecha: ahora, hora: ahora.toISOString().slice(11, 19) },
         { transaction: t }
       );
       const subTotal = round2(Number(viaje.precio) * pasajes);
