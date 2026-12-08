@@ -13,6 +13,7 @@ const empresaService = require("../services/empresaService");
 const pagoService = require("../services/pagoService");
 const viajesService = require("../services/viajesService");
 const reportesService = require("../services/reportesService");
+const cobrosService = require("../services/cobrosService");
 
 let ultimaReserva = null;
 reservaService.getById = async (id) => ({ id: Number(id) });
@@ -30,6 +31,11 @@ pagoService.procesarWebhook = async () => ({});
 viajesService.getByChofer = async () => [];
 viajesService.getAvailable = async () => [];
 reportesService.getGananciaTotal = async () => ({ totalGanancia: 0 });
+let ultimoFiltroCobros = null;
+cobrosService.listar = async (filtro) => {
+  ultimoFiltroCobros = filtro;
+  return { rows: [], count: 0, resumen: { cobrado: 0 }, porDia: [] };
+};
 
 let api;
 before(async () => { api = await startServer(); });
@@ -175,5 +181,24 @@ test("cambio de perfil: reglas por rol", async () => {
     assert.deepEqual(cambios, [[60, 3]]);
   } finally {
     db.Usuario.update = original;
+  }
+});
+
+test("GET /api/v1/pagos: admin filtra por empresa; la empresa ve solo lo suyo", async () => {
+  const admin = await api.request("GET", "/api/v1/pagos?desde=2026-11-01&hasta=2026-11-30&estado=rechazado&empresaId=7", { token: TOKENS.ADMIN });
+  assert.equal(admin.status, 200, admin.text);
+  assert.deepEqual(ultimoFiltroCobros, { desde: "2026-11-01", hasta: "2026-11-30", estado: "rechazado", tipo: undefined, empresaId: 7 });
+  assert.ok(admin.json.resumen && Array.isArray(admin.json.porDia) && admin.json.meta);
+
+  const empresa = await api.request("GET", "/api/v1/pagos?empresaId=7", { token: TOKENS.EMPRESA_1 });
+  assert.equal(empresa.status, 200, empresa.text);
+  assert.equal(ultimoFiltroCobros.empresaId, 1);
+
+  const cliente = await api.request("GET", "/api/v1/pagos", { token: TOKENS.CLIENTE_A });
+  assert.equal(cliente.status, 403);
+
+  for (const q of ["desde=11-2026", "desde=2026-11-30&hasta=2026-11-01", "estado=raro", "tipo=efectivo"]) {
+    const res = await api.request("GET", `/api/v1/pagos?${q}`, { token: TOKENS.ADMIN });
+    assert.equal(res.status, 400, q);
   }
 });

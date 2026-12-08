@@ -18,6 +18,7 @@ import InputField from '../components/ui/InputField';
 import LocationAutocomplete from '../components/LocationAutocomplete';
 import EmptyState from '../components/ui/EmptyState';
 import SkeletonCard from '../components/ui/SkeletonCard';
+import PagosPanel from '../components/dashboard/PagosPanel';
 import toast from 'react-hot-toast';
 
 const formatISODate = (date) => {
@@ -1260,6 +1261,7 @@ const DashboardPage = () => {
               <SidebarSection label="Operación" />
               <SidebarItem id="viajes" icon={Bus} label="Viajes" badgeCount={viajesVista.length} active={activeTab === 'viajes'} onClick={() => { setActiveTab('viajes'); setMobileSidebarOpen(false); }} />
               <SidebarItem id="reservas" icon={BookmarkCheck} label="Reservas" badgeCount={reservasVista.length} active={activeTab === 'reservas'} onClick={() => { setActiveTab('reservas'); setMobileSidebarOpen(false); }} />
+              <SidebarItem id="pagos" icon={CreditCard} label="Pagos" active={activeTab === 'pagos'} onClick={() => { setActiveTab('pagos'); setMobileSidebarOpen(false); }} />
               <SidebarSection label="Administración" />
               <SidebarItem id="empresas" icon={Building2} label="Empresas" badgeCount={empresas.length} active={activeTab === 'empresas'} onClick={() => { setActiveTab('empresas'); setMobileSidebarOpen(false); }} />
               <SidebarItem id="usuarios" icon={Users} label="Usuarios" badgeCount={usuariosVista.length} active={activeTab === 'usuarios'} onClick={() => { setActiveTab('usuarios'); setMobileSidebarOpen(false); }} />
@@ -1269,6 +1271,7 @@ const DashboardPage = () => {
             <>
               <SidebarItem id="viajes" icon={Bus} label="Viajes" badgeCount={viajes.length} active={activeTab === 'viajes'} onClick={() => { setActiveTab('viajes'); setMobileSidebarOpen(false); }} />
               <SidebarItem id="reservas" icon={BookmarkCheck} label="Reservas" badgeCount={reservas.length} active={activeTab === 'reservas'} onClick={() => { setActiveTab('reservas'); setMobileSidebarOpen(false); }} />
+              {isOwner && <SidebarItem id="pagos" icon={CreditCard} label="Pagos" active={activeTab === 'pagos'} onClick={() => { setActiveTab('pagos'); setMobileSidebarOpen(false); }} />}
               <SidebarItem id="flota" icon={Truck} label="Mi Flota" badgeCount={vehiculos.length} active={activeTab === 'flota'} onClick={() => { setActiveTab('flota'); setMobileSidebarOpen(false); }} />
               <SidebarItem id="choferes" icon={Users} label="Personal" badgeCount={empleados.length} active={activeTab === 'choferes'} onClick={() => { setActiveTab('choferes'); setMobileSidebarOpen(false); }} />
               {isOwner && <SidebarItem id="estadisticas" icon={TrendingUp} label="Estadísticas" active={activeTab === 'estadisticas'} onClick={() => { setActiveTab('estadisticas'); setMobileSidebarOpen(false); }} />}
@@ -1298,6 +1301,7 @@ const DashboardPage = () => {
                 resumen: 'Panel de Control',
                 empresas: 'Empresas Registradas',
                 comisiones: 'Ganancias y Comisiones',
+                pagos: 'Pagos y Cobros',
                 usuarios: 'Usuarios del Sistema',
                 viajes: isSuperAdmin ? 'Viajes' : 'Gestión de Viajes',
                 reservas: isSuperAdmin ? 'Reservas' : 'Control de Reservas',
@@ -1339,7 +1343,7 @@ const DashboardPage = () => {
           )}
         </header>
 
-        {isSuperAdmin && ['resumen', 'estadisticas', 'viajes', 'reservas', 'usuarios', 'comisiones'].includes(activeTab) && (
+        {isSuperAdmin && ['resumen', 'estadisticas', 'viajes', 'reservas', 'pagos', 'usuarios', 'comisiones'].includes(activeTab) && (
           <div className="dashboard-filter-bar animate-fade-in">
             <Building2 size={18} aria-hidden="true" />
             <label htmlFor="filtro-empresa" className="dashboard-filter-bar__label">Empresa</label>
@@ -1715,6 +1719,10 @@ const DashboardPage = () => {
                   )}
                 </Card>
               </div>
+            )}
+
+            {activeTab === 'pagos' && (isSuperAdmin || isOwner) && (
+              <PagosPanel esAdmin={isSuperAdmin} empresaId={filtraEmpresa ? empresaFiltroId : null} />
             )}
 
             {activeTab === 'flota' && (

@@ -122,7 +122,31 @@ const filtroEmpresa = [
   handleValidation,
 ];
 
+const fechaQuery = (campo) =>
+  query(campo)
+    .optional({ values: "falsy" })
+    .isISO8601({ strict: true }).withMessage(`${campo} debe ser una fecha AAAA-MM-DD.`)
+    .bail()
+    .matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(`${campo} debe ser una fecha AAAA-MM-DD.`);
+
+// GET /pagos: ?desde&hasta (días en horario de Argentina), ?estado, ?tipo, ?empresaId
+const filtroCobros = [
+  fechaQuery("desde"),
+  fechaQuery("hasta")
+    .custom((hasta, { req }) => !req.query.desde || hasta >= req.query.desde)
+    .withMessage("hasta no puede ser anterior a desde."),
+  query("estado").optional({ values: "falsy" })
+    .isIn(["aprobado", "pendiente", "rechazado", "cancelado"]).withMessage("estado inválido."),
+  query("tipo").optional({ values: "falsy" })
+    .isIn(["mercadopago", "mostrador"]).withMessage("tipo inválido."),
+  query("empresaId").optional({ values: "falsy" })
+    .isInt({ min: 1 }).withMessage("empresaId debe ser un número entero positivo.")
+    .toInt(),
+  handleValidation,
+];
+
 module.exports = {
+  filtroCobros,
   filtroEmpresa,
   login,
   recuperarContrasenia,

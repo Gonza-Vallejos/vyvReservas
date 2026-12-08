@@ -107,6 +107,7 @@ const E = [
 
   // Pagos
   ["post", "/pagos/webhook", "Webhook de Mercado Pago (valida x-signature)", null, { tag: "Pagos" }],
+  ["get", "/pagos", "Pagos online y cobros de mostrador (con resumen y totales por día)", ["admin", "empresa"], { tag: "Pagos", list: true, empresaFilter: true, query: ["desde", "hasta", "estado", "tipo"], desc: "`desde`/`hasta`: AAAA-MM-DD (días en horario de Argentina). `estado`: aprobado, pendiente, rechazado o cancelado. `tipo`: mercadopago o mostrador. Además de `data` y `meta`, la respuesta trae `resumen` (cobrado, comisión, neto, cantidades por estado y por tipo) y `porDia` (cobrado por día). La empresa ve solo lo suyo." }],
   ["get", "/pagos/metricas", "Métricas de comisiones de la plataforma", ["admin"], { tag: "Pagos" }],
   ["get", "/pagos/oauth/callback", "Retorno del OAuth de Mercado Pago (redirige a la web con ?mp=vinculado|cancelado|error|estado-invalido)", null, { tag: "Mercado Pago", query: ["code", "state"] }],
 

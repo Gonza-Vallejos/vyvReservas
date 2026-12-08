@@ -113,6 +113,8 @@ export const pagoService = {
   obtenerEstado: (reservaId) => api.get(`/reservas/${reservaId}/estado-pago`),
   obtenerPagos: (reservaId) => api.get(`/reservas/${reservaId}/pagos`),
   obtenerMetricasComisiones: () => api.get('/pagos/metricas'),
+  // Pagos online y cobros de mostrador: { desde, hasta, estado, tipo, empresaId, page, limit }
+  listarCobros: (params) => api.get('/pagos', { params }),
   actualizarComisionEmpresa: (empresaId, comisionPorcentaje) => api.put(`/empresas/${empresaId}/comision`, { comisionPorcentaje }),
   obtenerUrlOAuth: (empresaId) => api.get(`/empresas/${empresaId}/mercado-pago/oauth-url`),
   vincularMercadoPago: (empresaId, data) => api.put(`/empresas/${empresaId}/mercado-pago`, data),

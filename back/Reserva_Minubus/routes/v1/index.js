@@ -218,6 +218,7 @@ router.use("/pasajeros", pasajeros);
 const pagos = express.Router();
 pagos.post("/webhook", pagoController.webhook); // Mercado Pago (firma x-signature)
 pagos.get("/ipn", pagoController.webhook); // Mercado Pago IPN (legado)
+pagos.get("/", auth, roles(ADMIN, EMPRESA), V.filtroCobros, pagoController.listarCobros);
 pagos.get("/metricas", auth, roles(ADMIN), pagoController.obtenerMetricasComisiones);
 pagos.get("/oauth/callback", pagoController.oauthCallback); // redirección del OAuth de Mercado Pago
 router.use("/pagos", paymentLimiter, pagos);
