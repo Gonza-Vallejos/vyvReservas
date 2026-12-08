@@ -632,6 +632,30 @@ const DashboardPage = () => {
       .slice(0, 5);
   }, [reservasActivas]);
 
+  // Resumen: lo operativo (hoy, próximas salidas, últimas reservas, pendientes).
+  const hoyIso = formatISODate(new Date());
+  const fechaDe = (v) => String(v?.fechaViaje || '').split('T')[0];
+  const viajesHoy = useMemo(() => viajesVista.filter((v) => fechaDe(v) === hoyIso), [viajesVista, hoyIso]);
+  const proximosViajes = useMemo(() => {
+    const ahora = `${hoyIso} ${new Date().toTimeString().slice(0, 5)}`;
+    return viajesVista
+      .map((v) => ({ v, clave: `${fechaDe(v)} ${String(v.horarioSalida || '').slice(0, 5)}` }))
+      .filter(({ clave }) => clave >= ahora)
+      .sort((a, b) => a.clave.localeCompare(b.clave))
+      .slice(0, 6)
+      .map(({ v }) => v);
+  }, [viajesVista, hoyIso]);
+  const ultimasReservas = useMemo(
+    () => [...reservasActivas]
+      .sort((a, b) => String(b.fechaReserva || '').localeCompare(String(a.fechaReserva || '')) || b.id - a.id)
+      .slice(0, 6),
+    [reservasActivas]
+  );
+  const reservasSinPago = useMemo(
+    () => reservasActivas.filter((r) => r.pagado === false && fechaDe(r.Viaje) >= hoyIso),
+    [reservasActivas, hoyIso]
+  );
+
   // Super admin: ingresos estimados, pasajeros y comisiones por empresa.
   const resumenPorEmpresa = useMemo(() => {
     if (!isSuperAdmin) return [];
@@ -687,6 +711,11 @@ const DashboardPage = () => {
       },
     };
   }, [metricasComisiones, filtraEmpresa, empresaFiltroId]);
+
+  const empresasSinMp = useMemo(
+    () => (isSuperAdmin ? (comisionesVista?.empresas || []).filter((e) => !e.mpVinculado) : []),
+    [isSuperAdmin, comisionesVista]
+  );
 
   const fetchData = useCallback(async () => {
     if (!user) return;
@@ -1030,6 +1059,11 @@ const DashboardPage = () => {
         .dashboard-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
         .dashboard-link-btn { padding: 0; border: none; background: none; font: inherit; font-weight: 700; color: var(--color-primary); cursor: pointer; text-align: left; }
         .dashboard-link-btn:hover { text-decoration: underline; }
+        .dashboard-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid var(--border); }
+        .dashboard-card-head .dashboard-chart-card__title { margin: 0; }
+        .dashboard-alerts { margin-bottom: var(--space-5); border-left: 4px solid var(--color-warning, #f59e0b); }
+        .dashboard-alerts__list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); }
+        .dashboard-alerts__list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
         .dashboard-sidebar__item:hover:not(.dashboard-sidebar__item--active) { background: var(--surface-hover); color: var(--color-text); }
         .dashboard-sidebar__item--active { background: var(--color-primary); color: #ffffff; box-shadow: var(--shadow-md); }
         .dashboard-sidebar__item--active .dashboard-sidebar__badge { background: rgba(255,255,255,0.25); color: #ffffff; }
@@ -1349,42 +1383,79 @@ const DashboardPage = () => {
             {activeTab === 'resumen' && (
               <div className="animate-fade-in dashboard-tab">
                 <div className="stats-grid">
-                  <StatCard icon={DollarSign} label="Ingresos estimados" value={formatCurrency(totalIngresos)} />
-                  <StatCard icon={UserCheck} label="Pasajeros" value={totalPasajeros.toLocaleString('es-AR')} variant="success" />
-                  <StatCard icon={Bus} label="Viajes activos" value={viajesVista.length} variant="accent" />
+                  <StatCard icon={Calendar} label="Viajes hoy" value={viajesHoy.length} variant="accent" />
                   <StatCard icon={BookmarkCheck} label="Reservas activas" value={reservasActivas.length} variant="primary" />
+                  <StatCard icon={UserCheck} label="Pasajeros" value={totalPasajeros.toLocaleString('es-AR')} variant="success" />
+                  <StatCard icon={CreditCard} label="Pagos pendientes" value={reservasSinPago.length} />
                 </div>
-                <div className="chart-row">
-                  <Card className="dashboard-chart-card">
-                    <h3 className="dashboard-chart-card__title">Reservas por día (semana actual)</h3>
-                    <InteractiveChart
-                      options={{
-                        ...chartCommonOptions,
-                        chart: { ...chartCommonOptions.chart, id: 'weekly-reservations' },
-                        xaxis: { categories: weekDays.map((d) => d.label), labels: { style: { colors: 'var(--text-muted)' } } },
-                        yaxis: { labels: { style: { colors: 'var(--text-muted)' } } },
-                        colors: ['var(--color-primary)'],
-                      }}
-                      series={[{ name: 'Reservas', data: weeklyReservations }]}
-                      type="area"
-                      height={320}
-                    />
+
+                {(reservasSinPago.length > 0 || empresasSinMp.length > 0) && (
+                  <Card className="dashboard-alerts">
+                    <h3 className="dashboard-chart-card__title">Para atender</h3>
+                    <ul className="dashboard-alerts__list">
+                      {reservasSinPago.length > 0 && (
+                        <li>
+                          <span><b>{reservasSinPago.length}</b> {reservasSinPago.length === 1 ? 'reserva de un viaje próximo sin pagar' : 'reservas de viajes próximos sin pagar'}</span>
+                          <button type="button" className="dashboard-link-btn" onClick={() => setActiveTab('reservas')}>Ver reservas</button>
+                        </li>
+                      )}
+                      {empresasSinMp.length > 0 && (
+                        <li>
+                          <span><b>{empresasSinMp.length}</b> {empresasSinMp.length === 1 ? 'empresa sin Mercado Pago vinculado' : 'empresas sin Mercado Pago vinculado'}: {empresasSinMp.map((e) => e.nombre).join(', ')}</span>
+                          <button type="button" className="dashboard-link-btn" onClick={() => { setActiveTab('comisiones'); fetchMetricasComisiones(); }}>Ver empresas</button>
+                        </li>
+                      )}
+                    </ul>
                   </Card>
-                  <Card className="dashboard-chart-card">
-                    <h3 className="dashboard-chart-card__title">Destinos más elegidos (pasajeros por ruta)</h3>
-                    <InteractiveChart
-                      options={{
-                        ...chartCommonOptions,
-                        chart: { ...chartCommonOptions.chart, id: 'top-routes' },
-                        xaxis: { categories: topRoutes.map((r) => r[0]), labels: { style: { colors: 'var(--text-muted)' } } },
-                        yaxis: { labels: { style: { colors: 'var(--text-muted)' } } },
-                        plotOptions: { bar: { borderRadius: 8 } },
-                        colors: ['var(--color-accent)'],
-                      }}
-                      series={[{ name: 'Pasajeros', data: topRoutes.map((r) => r[1]) }]}
-                      type="bar"
-                      height={320}
-                    />
+                )}
+
+                <div className="chart-row">
+                  <Card className="table-card" padded={false}>
+                    <div className="dashboard-card-head">
+                      <h3 className="dashboard-chart-card__title">Próximas salidas</h3>
+                      <button type="button" className="dashboard-link-btn" onClick={() => setActiveTab('viajes')}>Ver viajes</button>
+                    </div>
+                    {proximosViajes.length === 0 ? (
+                      <div style={{ padding: 'var(--space-4)' }} className="dashboard-table__text">No hay viajes programados.</div>
+                    ) : (
+                      <DashboardTable headers={isSuperAdmin ? ['Salida', 'Ruta', 'Empresa', 'Lugares'] : ['Salida', 'Ruta', 'Unidad', 'Lugares']} caption="Próximas salidas">
+                        {proximosViajes.map((v) => (
+                          <tr key={v.id}>
+                            <td>
+                              <div className="dashboard-table__title">{formatTime(v.horarioSalida)} hs</div>
+                              <div className="dashboard-table__text">{fechaDe(v) === hoyIso ? 'Hoy' : fechaDe(v)}</div>
+                            </td>
+                            <td><div className="dashboard-table__title">{v.origenLocalidad} → {v.destinoLocalidad}</div></td>
+                            <td><div className="dashboard-table__text">{isSuperAdmin ? (v.MedioTransporte?.Empresa?.nombre || 'Sin empresa') : (v.MedioTransporte?.nombre || 'Sin unidad')}</div></td>
+                            <td><Badge variant="primary">{v.cantPasajeros ?? 0} libres</Badge></td>
+                          </tr>
+                        ))}
+                      </DashboardTable>
+                    )}
+                  </Card>
+                  <Card className="table-card" padded={false}>
+                    <div className="dashboard-card-head">
+                      <h3 className="dashboard-chart-card__title">Últimas reservas</h3>
+                      <button type="button" className="dashboard-link-btn" onClick={() => setActiveTab('reservas')}>Ver reservas</button>
+                    </div>
+                    {ultimasReservas.length === 0 ? (
+                      <div style={{ padding: 'var(--space-4)' }} className="dashboard-table__text">Todavía no hay reservas.</div>
+                    ) : (
+                      <DashboardTable headers={['Reserva', 'Cliente', 'Estado']} caption="Últimas reservas">
+                        {ultimasReservas.map((r) => (
+                          <tr key={r.id}>
+                            <td>
+                              <div className="dashboard-table__title">#{r.id} · {r.Viaje?.origenLocalidad} → {r.Viaje?.destinoLocalidad}</div>
+                              <div className="dashboard-table__text">{fechaDe(r.Viaje)} · {formatTime(r.Viaje?.horarioSalida)} hs · {pasajerosDeReserva(r)} pax</div>
+                            </td>
+                            <td><div className="dashboard-table__text">{r.Usuario ? `${r.Usuario.nombre} ${r.Usuario.apellido}` : 'Cliente sin datos'}</div></td>
+                            <td>
+                              <Badge variant={r.pagado ? 'success' : 'warning'}>{r.pagado ? 'Pagada' : 'Pendiente'}</Badge>
+                            </td>
+                          </tr>
+                        ))}
+                      </DashboardTable>
+                    )}
                   </Card>
                 </div>
               </div>
