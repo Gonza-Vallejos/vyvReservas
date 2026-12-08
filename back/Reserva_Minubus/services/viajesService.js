@@ -2,6 +2,19 @@ const { Viajes, MedioTransporte, UsuarioEmpresa, Usuario, Reserva, Empresa, Pasa
 const { Op } = require("sequelize");
 const appLogger = require("../utils/logger");
 
+// Campos que el cliente puede definir; cantPasajeros, eliminado, etc. los maneja el servidor.
+const CAMPOS_VIAJE = [
+  "origenLocalidad",
+  "destinoLocalidad",
+  "horarioSalida",
+  "fechaViaje",
+  "precio",
+  "medioTransporte_id",
+  "usuarioEmpresa_id",
+];
+const pick = (obj, keys) =>
+  Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
+
 class ViajesService {
   async getAll() {
     const list = await Viajes.findAll({
@@ -63,7 +76,8 @@ class ViajesService {
     return viajes.map(v => v.get({ plain: true }));
   }
 
-  async create(viajeData) {
+  async create(rawData) {
+    const viajeData = pick(rawData, CAMPOS_VIAJE);
     const { medioTransporte_id, usuarioEmpresa_id } = viajeData;
 
     const transporte = await MedioTransporte.findByPk(medioTransporte_id);
@@ -112,7 +126,7 @@ class ViajesService {
   }
 
   async update(id, updateData) {
-    const dataToUpdate = { ...updateData };
+    const dataToUpdate = pick(updateData, CAMPOS_VIAJE);
 
     if (dataToUpdate.usuarioEmpresa_id || dataToUpdate.medioTransporte_id) {
       const viaje = await Viajes.findByPk(id);

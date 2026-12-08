@@ -1,9 +1,12 @@
 const transporteService = require("../services/medioTransporteService");
 const { sendSuccess, sendError } = require("../utils/responseHandler");
+const { isAdmin } = require("../middlewares/accessControl");
 
 exports.obtenerTransportes = async (req, res) => {
   try {
-    const transportes = await transporteService.getAll();
+    const transportes = isAdmin(req.usuario)
+      ? await transporteService.getAll()
+      : await transporteService.getByEmpresa(req.usuario.id_empresa);
     sendSuccess(res, transportes);
   } catch (error) {
     sendError(res, "Error al obtener los transportes", 500, error);
@@ -31,7 +34,12 @@ exports.obtenerTransportePorId = async (req, res) => {
 
 exports.crearTransporte = async (req, res) => {
   try {
-    const nuevo = await transporteService.create(req.body);
+    // Fuera del admin, el transporte siempre se crea en la empresa del usuario.
+    const data = isAdmin(req.usuario)
+      ? req.body
+      : { ...req.body, empresa_id: req.usuario.id_empresa };
+    if (!data.empresa_id) return sendError(res, "La empresa es obligatoria", 400);
+    const nuevo = await transporteService.create(data);
     sendSuccess(res, nuevo, "Transporte creado", 201);
   } catch (error) {
     sendError(res, "Error al crear el transporte", 500, error);

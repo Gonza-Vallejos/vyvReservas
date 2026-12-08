@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pagoController = require('../controllers/pagoController');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
+const { requireReservaAccess, requireSameEmpresa } = require('../middlewares/accessControl');
 
 /**
  * @swagger
@@ -29,7 +30,7 @@ const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/
  *               reserva_id:
  *                 type: integer
  */
-router.post('/crear-preferencia', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), pagoController.crearPreferencia);
+router.post('/crear-preferencia', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), requireReservaAccess((req) => req.body?.reserva_id), pagoController.crearPreferencia);
 
 /**
  * @swagger
@@ -59,7 +60,7 @@ router.get('/ipn', pagoController.webhook);
  *     security:
  *       - bearerAuth: []
  */
-router.get('/reserva/:reservaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), pagoController.obtenerPagosPorReserva);
+router.get('/reserva/:reservaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), requireReservaAccess((req) => req.params.reservaId), pagoController.obtenerPagosPorReserva);
 
 /**
  * @swagger
@@ -70,7 +71,7 @@ router.get('/reserva/:reservaId', autenticarToken, permitirPerfiles(PROFILES.ADM
  *     security:
  *       - bearerAuth: []
  */
-router.get('/estado/:reservaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), pagoController.obtenerEstadoPago);
+router.get('/estado/:reservaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), requireReservaAccess((req) => req.params.reservaId), pagoController.obtenerEstadoPago);
 
 /**
  * @swagger
@@ -81,7 +82,7 @@ router.get('/estado/:reservaId', autenticarToken, permitirPerfiles(PROFILES.ADMI
  *     security:
  *       - bearerAuth: []
  */
-router.post('/reintentar/:reservaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), pagoController.reintentarPago);
+router.post('/reintentar/:reservaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.CLIENTE, PROFILES.MOSTRADOR), requireReservaAccess((req) => req.params.reservaId), pagoController.reintentarPago);
 
 /**
  * @swagger
@@ -114,7 +115,7 @@ router.put('/comision-empresa/:empresaId', autenticarToken, permitirPerfiles(PRO
  *     security:
  *       - bearerAuth: []
  */
-router.get('/oauth/url/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), pagoController.generarUrlOAuth);
+router.get('/oauth/url/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa('empresaId'), pagoController.generarUrlOAuth);
 
 /**
  * @swagger
@@ -125,7 +126,7 @@ router.get('/oauth/url/:empresaId', autenticarToken, permitirPerfiles(PROFILES.A
  *     security:
  *       - bearerAuth: []
  */
-router.post('/oauth/vincular/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), pagoController.vincularMercadoPago);
+router.post('/oauth/vincular/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa('empresaId'), pagoController.vincularMercadoPago);
 
 /**
  * @swagger
@@ -136,6 +137,6 @@ router.post('/oauth/vincular/:empresaId', autenticarToken, permitirPerfiles(PROF
  *     security:
  *       - bearerAuth: []
  */
-router.delete('/oauth/desvincular/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), pagoController.desvincularMercadoPago);
+router.delete('/oauth/desvincular/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa('empresaId'), pagoController.desvincularMercadoPago);
 
 module.exports = router;

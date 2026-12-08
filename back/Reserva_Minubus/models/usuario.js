@@ -1,6 +1,13 @@
 "use strict";
 const { Model } = require("sequelize");
 
+const SENSITIVE_FIELDS = [
+  "contrasenia",
+  "tokenVerificacion",
+  "recuperacionToken",
+  "recuperacionTokenExpira",
+];
+
 module.exports = (sequelize, DataTypes) => {
   class Usuario extends Model {
     static associate(models) {
@@ -97,6 +104,14 @@ module.exports = (sequelize, DataTypes) => {
       sequelize,
       modelName: "Usuario",
       tableName: "Usuarios",
+      // Nunca exponer credenciales ni tokens por defecto (aplica también a includes).
+      // Usar Usuario.scope("withSecrets") solo donde haga falta verificar la contraseña.
+      defaultScope: {
+        attributes: { exclude: SENSITIVE_FIELDS },
+      },
+      scopes: {
+        withSecrets: {},
+      },
     }
   );
 

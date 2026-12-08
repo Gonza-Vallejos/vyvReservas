@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const reportesController = require('../controllers/reportesController');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
+const { requireSameEmpresa } = require('../middlewares/accessControl');
 
 /**
  * @swagger
@@ -24,7 +25,7 @@ const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/
  *         required: true
  *         description: ID de la Empresa
  */
-router.get('/empresa/:id/top-clientes', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), reportesController.obtenerClientesConVentasConfirmadasPorEmpresa);
+router.get('/empresa/:id/top-clientes', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireSameEmpresa('id'), reportesController.obtenerClientesConVentasConfirmadasPorEmpresa);
 
 /**
  * @swagger
@@ -39,7 +40,7 @@ router.get('/empresa/:id/top-clientes', autenticarToken, permitirPerfiles(PROFIL
  *         name: id
  *         required: true
  */
-router.get('/empresa/:id/ganancia-total', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), reportesController.obtenerGananciaTotalPorEmpresa);
+router.get('/empresa/:id/ganancia-total', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireSameEmpresa('id'), reportesController.obtenerGananciaTotalPorEmpresa);
 
 /**
  * @swagger
@@ -54,7 +55,7 @@ router.get('/empresa/:id/ganancia-total', autenticarToken, permitirPerfiles(PROF
  *         name: id
  *         required: true
  */
-router.get('/empresa/:id/ganancia-viajes', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), reportesController.obtenerGananciasPorViajePorEmpresa);
+router.get('/empresa/:id/ganancia-viajes', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireSameEmpresa('id'), reportesController.obtenerGananciasPorViajePorEmpresa);
 
 /**
  * @swagger
@@ -69,6 +70,6 @@ router.get('/empresa/:id/ganancia-viajes', autenticarToken, permitirPerfiles(PRO
  *         name: id
  *         required: true
  */
-router.get('/empresa/:id/reservas-sin-venta', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), reportesController.obtenerUsuariosConReservasSinVenta);
+router.get('/empresa/:id/reservas-sin-venta', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireSameEmpresa('id'), reportesController.obtenerUsuariosConReservasSinVenta);
 
 module.exports = router;

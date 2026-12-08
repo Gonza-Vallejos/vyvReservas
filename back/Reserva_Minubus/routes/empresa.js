@@ -4,7 +4,8 @@ const empresaController = require("../controllers/empresaController");
 const validateEmpresa = require("../middlewares/validateEmpresa");
 const validateUpdateEmpresa = require("../middlewares/validateUpdateEmpresa");
 const validateAsignarDueno = require("../middlewares/validateAsignarDueno");
-const { autenticarToken, permitirPerfiles, requireOwnership, PROFILES } = require("../middlewares/authMiddleware");
+const { autenticarToken, permitirPerfiles, PROFILES } = require("../middlewares/authMiddleware");
+const { requireSameEmpresa } = require("../middlewares/accessControl");
 
 /**
  * @swagger
@@ -45,7 +46,7 @@ router.get("/", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), empre
  *         name: id
  *         required: true
  */
-router.get("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), empresaController.obtenerEmpresaId);
+router.get("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa("id"), empresaController.obtenerEmpresaId);
 
 /**
  * @swagger
@@ -106,7 +107,7 @@ router.post("/", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), vali
  *               email:
  *                 type: string
  */
-router.put("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), validateUpdateEmpresa, empresaController.actualizarEmpresa);
+router.put("/:id", autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa("id"), validateUpdateEmpresa, empresaController.actualizarEmpresa);
 
 /**
  * @swagger

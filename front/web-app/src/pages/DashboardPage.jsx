@@ -2225,7 +2225,10 @@ const DashboardPage = () => {
                 label="Contraseña"
                 type="password"
                 value={nuevoEmpleado.contrasenia}
-                placeholder="Por defecto 123456"
+                placeholder="Mín. 8, con mayúscula, número y símbolo"
+                autoComplete="new-password"
+                required
+                minLength={8}
                 onChange={(e) => setNuevoEmpleado({ ...nuevoEmpleado, contrasenia: e.target.value })}
               />
               <div className="dashboard-form-grid-full">

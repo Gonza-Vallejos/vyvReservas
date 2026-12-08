@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
 const { autenticarToken } = require('../middlewares/authMiddleware');
+const validateResetContrasenia = require('../middlewares/validateResetContrasenia');
 
 /**
  * @swagger
@@ -88,7 +89,7 @@ router.post('/recuperar-contrasenia', authController.solicitarRecuperacion);
  *     summary: Restablecer contraseña con token
  *     tags: [Auth]
  */
-router.post('/resetear-contrasenia/:token', authController.resetearContrasenia);
+router.post('/resetear-contrasenia/:token', validateResetContrasenia, authController.resetearContrasenia);
 
 /**
  * @swagger

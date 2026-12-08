@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const usuarioEmpresa = require('../controllers/usuarioEmpresaController');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
+const { requireSameEmpresa } = require('../middlewares/accessControl');
 
 /**
  * @swagger
@@ -28,7 +29,7 @@ const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/
  *         required: true
  *         description: ID de la Empresa
  */
-router.post('/asociar/:id/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), usuarioEmpresa.asociarUsuarioEmpresa);
+router.post('/asociar/:id/:empresaId', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireSameEmpresa('empresaId'), usuarioEmpresa.asociarUsuarioEmpresa);
 
 /**
  * @swagger
@@ -73,6 +74,6 @@ router.delete('/desasociar/:id', autenticarToken, permitirPerfiles(PROFILES.ADMI
  *         name: id
  *         required: true
  */
-router.get('/empresa/:id/usuarios', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), usuarioEmpresa.obtenerUsuariosPorEmpresa);
+router.get('/empresa/:id/usuarios', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireSameEmpresa('id'), usuarioEmpresa.obtenerUsuariosPorEmpresa);
 
 module.exports = router;

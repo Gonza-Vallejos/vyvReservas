@@ -1,5 +1,6 @@
 const { body, validationResult } = require("express-validator");
 const { Pasajeros } = require("../models");
+const { Op } = require("sequelize");
 
 const validarActualizacionPasajero = [
   // Validaciones por cada campo de cada persona en el array
@@ -32,7 +33,7 @@ const validarActualizacionPasajero = [
         where: {
           dni: value,
           reserva_id: pasajeroExistente.reserva_id,
-          id: { $ne: req.params.id }, // excluye al pasajero actual
+          id: { [Op.ne]: req.params.id }, // excluye al pasajero actual
           eliminado: "no",
         },
       });

@@ -1,10 +1,13 @@
 const viajesService = require("../services/viajesService");
 const { sendSuccess, sendError } = require("../utils/responseHandler");
 const appLogger = require("../utils/logger");
+const { isAdmin } = require("../middlewares/accessControl");
 
 exports.obtenerViajes = async (req, res) => {
   try {
-    const viajes = await viajesService.getAll();
+    const viajes = isAdmin(req.usuario)
+      ? await viajesService.getAll()
+      : await viajesService.getByEmpresa(req.usuario.id_empresa);
     sendSuccess(res, viajes);
   } catch (error) {
     sendError(res, "Error al obtener los viajes", 500, error);

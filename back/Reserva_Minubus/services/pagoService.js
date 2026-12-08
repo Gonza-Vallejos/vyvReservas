@@ -11,6 +11,13 @@ const getClient = () => {
   return new MercadoPagoConfig({ accessToken: mpAccessToken.trim() });
 };
 
+/**
+ * El modo simulación aprueba pagos sin cobrar: solo se habilita de forma explícita
+ * (ALLOW_MOCK_PAYMENTS=true) y nunca en producción.
+ */
+const mockPaymentsEnabled = () =>
+  process.env.ALLOW_MOCK_PAYMENTS === 'true' && process.env.NODE_ENV !== 'production';
+
 // Circuit breaker state
 const circuitState = {
   failures: 0,
@@ -126,7 +133,8 @@ class PagoService {
           include: [
             {
               model: MedioTransporte,
-              include: [{ model: Empresa }]
+              // Necesitamos el access token de la empresa para el split de Marketplace.
+              include: [{ model: Empresa.scope("withSecrets") }]
             }
           ]
         },
@@ -135,6 +143,12 @@ class PagoService {
     });
 
     if (!reserva) throw new NotFoundError('Reserva');
+
+    const pagoAprobado = await Pago.findOne({
+      where: { reserva_id: reservaId, estado: "aprobado", eliminado: "no" },
+      attributes: ["id"],
+    });
+    if (pagoAprobado) throw new ConflictError('La reserva ya tiene un pago aprobado', 'PAGO_YA_APROBADO');
     if (!reserva.Viaje) throw new NotFoundError('Viaje asociado a la reserva');
 
     const pasajeros = reserva.Pasajeros || [];
@@ -161,8 +175,7 @@ class PagoService {
 
     // Si no hay credenciales de Mercado Pago configuradas, permitir modo simulación en desarrollo/demo
     if (!effectiveClient) {
-      const allowMock = process.env.ALLOW_MOCK_PAYMENTS !== 'false';
-      if (allowMock) {
+      if (mockPaymentsEnabled()) {
         const externalReference = `MOCK-RESERVA-${reservaId}-${Date.now()}`;
         const nuevoPago = await Pago.create({
           reserva_id: reservaId,
@@ -247,7 +260,7 @@ class PagoService {
           pending: `${effectiveFrontendUrl}/pagos/exitoso`
         },
         auto_return: "approved",
-        notification_url: `${apiBaseUrl}/api/pagos/webhook`
+        notification_url: `${(process.env.BASE_URL || apiBaseUrl).replace(/\/+$/, '')}/api/pagos/webhook`
       };
 
       // Si la empresa tiene vinculada su cuenta (Marketplace Split),
@@ -345,7 +358,20 @@ class PagoService {
           return { pagoId: pago.id, estado: pago.estado, message: "Pago ya aprobado" };
         }
 
-        const nuevoEstado = this.mapearEstadoMP(estado);
+        let nuevoEstado = this.mapearEstadoMP(estado);
+
+        // Defensa extra: un pago "aprobado" por un monto menor al esperado no aprueba la reserva.
+        const montoPagado = Number(paymentData.transaction_amount);
+        if (nuevoEstado === "aprobado" && !(montoPagado + 0.01 >= Number(pago.monto))) {
+          console.error(JSON.stringify({
+            level: 'error',
+            event: 'payment_amount_mismatch',
+            pagoId: pago.id,
+            esperado: Number(pago.monto),
+            recibido: montoPagado,
+          }));
+          nuevoEstado = "rechazado";
+        }
         await Pago.update(
           {
             estado: nuevoEstado,
@@ -657,3 +683,4 @@ class PagoService {
 }
 
 module.exports = new PagoService();
+module.exports.mockPaymentsEnabled = mockPaymentsEnabled;

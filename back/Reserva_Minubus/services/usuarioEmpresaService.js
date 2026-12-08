@@ -6,6 +6,7 @@ class UsuarioEmpresaService {
     const empresa = await Empresa.findByPk(empresaId);
 
     if (!usuario || !empresa) throw new Error("NOT_FOUND");
+    if (Number(usuario.perfil_id) === 1) throw new Error("NOT_FOUND");
 
     const existing = await UsuarioEmpresa.findOne({ where: { id_usuario: usuarioId } });
     if (existing) throw new Error("ALREADY_ASSOCIATED");

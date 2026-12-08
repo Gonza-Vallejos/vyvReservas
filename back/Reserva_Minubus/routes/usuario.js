@@ -4,7 +4,9 @@ const usuarioController = require('../controllers/usuarioController');
 const validateUsuario = require('../middlewares/validateUsuario');
 const validateUpdateUsuario = require('../middlewares/validateUpdateUsuario');
 const validateUpdateContrasenia = require('../middlewares/validateUdateContrasenia');
-const { autenticarToken, permitirPerfiles, authorize, PROFILES } = require('../middlewares/authMiddleware');
+const validateEmpleado = require('../middlewares/validateEmpleado');
+const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
+const { requireUsuarioAccess, requireSameEmpresa } = require('../middlewares/accessControl');
 
 /**
  * @swagger
@@ -25,7 +27,7 @@ const { autenticarToken, permitirPerfiles, authorize, PROFILES } = require('../m
  *       200:
  *         description: Lista de usuarios
  */
-router.get('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), usuarioController.obtenerUsuarios);
+router.get('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR), usuarioController.obtenerUsuarios);
 
 /**
  * @swagger
@@ -45,7 +47,7 @@ router.get('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFIL
  *       200:
  *         description: Datos del usuario
  */
-router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), usuarioController.obtenerUsuarioPorId);
+router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), requireUsuarioAccess({ staffProfiles: [PROFILES.EMPRESA, PROFILES.MOSTRADOR] }), usuarioController.obtenerUsuarioPorId);
 
 /**
  * @swagger
@@ -90,7 +92,7 @@ router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PRO
  */
 router.post('/', validateUsuario, usuarioController.crearUsuario);
 
-router.post('/registrar-empleado', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), usuarioController.registrarEmpleado);
+router.post('/registrar-empleado', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), validateEmpleado, usuarioController.registrarEmpleado);
 
 /**
  * @swagger
@@ -108,7 +110,7 @@ router.post('/registrar-empleado', autenticarToken, permitirPerfiles(PROFILES.AD
  *       200:
  *         description: Usuario actualizado
  */
-router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), validateUpdateUsuario, usuarioController.actualizarUsuario);
+router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), requireUsuarioAccess({ staffProfiles: [PROFILES.EMPRESA] }), validateUpdateUsuario, usuarioController.actualizarUsuario);
 
 /**
  * @swagger
@@ -126,7 +128,7 @@ router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PRO
  *       200:
  *         description: Usuario eliminado
  */
-router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), usuarioController.eliminarUsuario);
+router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA), requireUsuarioAccess({ allowSelf: false, staffProfiles: [PROFILES.EMPRESA] }), usuarioController.eliminarUsuario);
 
 /**
  * @swagger
@@ -137,7 +139,7 @@ router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, 
  *     security:
  *       - bearerAuth: []
  */
-router.put('/contrasenia/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), validateUpdateContrasenia, usuarioController.actualizarContrasenia);
+router.put('/contrasenia/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA, PROFILES.CLIENTE, PROFILES.CHOFER), requireUsuarioAccess({ allowSelf: true, staffProfiles: [] }), validateUpdateContrasenia, usuarioController.actualizarContrasenia);
 
 /**
  * @swagger
@@ -159,7 +161,7 @@ router.get('/choferes/asociados', autenticarToken, permitirPerfiles(PROFILES.ADM
  *     security:
  *       - bearerAuth: []
  */
-router.get('/choferes/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), usuarioController.obtenerUsuariosChoferPorEmpresa);
+router.get('/choferes/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireSameEmpresa('id'), usuarioController.obtenerUsuariosChoferPorEmpresa);
 
 // Alias de compatibilidad para app móvil
 router.post('/crearUsuario', validateUsuario, usuarioController.crearUsuario);

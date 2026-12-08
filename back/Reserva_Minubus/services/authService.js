@@ -15,11 +15,11 @@ const transporter = nodemailer.createTransport({
 
 class AuthService {
   async login(usuario, contrasenia) {
-    const cleanUser = usuario ? usuario.trim() : '';
+    const cleanUser = typeof usuario === 'string' ? usuario.trim() : '';
     // No modificar contraseñas: espacios pueden formar parte de una contraseña válida.
     const cleanPass = typeof contrasenia === 'string' ? contrasenia : '';
 
-    const user = await Usuario.findOne({
+    const user = await Usuario.scope("withSecrets").findOne({
       where: {
         [Op.or]: [
           Sequelize.where(Sequelize.fn('LOWER', Sequelize.col('usuario')), cleanUser.toLowerCase()),

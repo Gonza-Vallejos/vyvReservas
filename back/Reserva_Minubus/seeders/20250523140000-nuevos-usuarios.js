@@ -4,7 +4,12 @@ const bcrypt = require('bcrypt');
 module.exports = {
   async up(queryInterface, Sequelize) {
     const saltRounds = 10;
-    const hash = await bcrypt.hash('password.1', saltRounds);
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Seeder de usuarios de prueba: no se ejecuta en producción.');
+    }
+    const seedPassword = process.env.SEED_PASSWORD;
+    if (!seedPassword) throw new Error('Definí SEED_PASSWORD para ejecutar este seeder.');
+    const hash = await bcrypt.hash(seedPassword, saltRounds);
 
     const usuarios = [];
     for (let i = 1; i <= 50; i++) {

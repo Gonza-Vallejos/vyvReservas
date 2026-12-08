@@ -4,6 +4,26 @@ const viajesController = require('../controllers/viajesController');
 const validateViaje = require('../middlewares/validateViajes');
 const validateUpdateViaje = require('../middlewares/validateUpdateViajes');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
+const {
+  requireViajeAccess,
+  requireTransporteAccess,
+  requireSameEmpresa,
+  isAdmin,
+} = require('../middlewares/accessControl');
+
+// Al crear/editar, el transporte elegido también debe ser de la empresa del usuario.
+const transporteDelBody = (req, res, next) => {
+  if (isAdmin(req.usuario) || req.body?.medioTransporte_id == null) return next();
+  return requireTransporteAccess((r) => r.body.medioTransporte_id)(req, res, next);
+};
+
+// Un chofer solo puede ver sus propios viajes.
+const choferPropio = (req, res, next) => {
+  if (req.usuario.perfil_id === PROFILES.CHOFER && Number(req.params.id) !== Number(req.usuario.id)) {
+    return res.status(403).json({ success: false, message: 'No tenés acceso a este recurso', code: 'REQUEST_ERROR' });
+  }
+  next();
+};
 
 /**
  * @swagger
@@ -95,7 +115,7 @@ router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILE
  *               medioTransporte_id:
  *                 type: integer
  */
-router.post('/', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), validateViaje, viajesController.crearViaje);
+router.post('/', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), validateViaje, transporteDelBody, viajesController.crearViaje);
 
 /**
  * @swagger
@@ -106,7 +126,7 @@ router.post('/', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.
  *     security:
  *       - bearerAuth: []
  */
-router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), validateUpdateViaje, viajesController.actualizarViajes);
+router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireViajeAccess(), validateUpdateViaje, transporteDelBody, viajesController.actualizarViajes);
 
 /**
  * @swagger
@@ -117,7 +137,7 @@ router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILE
  *     security:
  *       - bearerAuth: []
  */
-router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), viajesController.eliminarViajes);
+router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireViajeAccess(), viajesController.eliminarViajes);
 
 /**
  * @swagger
@@ -128,7 +148,7 @@ router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROF
  *     security:
  *       - bearerAuth: []
  */
-router.get('/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), viajesController.obtenerViajesPorEmpresa);
+router.get('/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireSameEmpresa('id'), viajesController.obtenerViajesPorEmpresa);
 
 /**
  * @swagger
@@ -139,7 +159,7 @@ router.get('/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRA
  *     security:
  *       - bearerAuth: []
  */
-router.get('/chofer/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.CHOFER, PROFILES.EMPRESA), viajesController.obtenerViajesPorChofer);
+router.get('/chofer/:id', autenticarToken, permitirPerfiles(PROFILES.MOSTRADOR, PROFILES.ADMINISTRADOR, PROFILES.CHOFER, PROFILES.EMPRESA), choferPropio, viajesController.obtenerViajesPorChofer);
 
 /**
  * @swagger

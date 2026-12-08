@@ -4,6 +4,7 @@ const transporteController = require('../controllers/medio_transporteController'
 const validateMedioTransporte = require('../middlewares/validateMedio_Transporte');
 const validateUpdateTransporte = require('../middlewares/validateUpdateMedio_Transporte');
 const { autenticarToken, permitirPerfiles, PROFILES } = require('../middlewares/authMiddleware');
+const { requireTransporteAccess, requireSameEmpresa } = require('../middlewares/accessControl');
 
 /**
  * @swagger
@@ -36,7 +37,7 @@ router.get('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFIL
  *         name: id
  *         required: true
  */
-router.get('/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), transporteController.obtenerTransportesPorEmpresa);
+router.get('/empresa/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireSameEmpresa('id'), transporteController.obtenerTransportesPorEmpresa);
 
 /**
  * @swagger
@@ -80,7 +81,7 @@ router.post('/', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFI
  *         name: id
  *         required: true
  */
-router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), transporteController.obtenerTransportePorId);
+router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.EMPRESA, PROFILES.MOSTRADOR), requireTransporteAccess(), transporteController.obtenerTransportePorId);
 
 /**
  * @swagger
@@ -110,7 +111,7 @@ router.get('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PRO
  *               cantLugares:
  *                 type: integer
  */
-router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), validateUpdateTransporte, transporteController.actualizarTransporte);
+router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireTransporteAccess(), validateUpdateTransporte, transporteController.actualizarTransporte);
 
 /**
  * @swagger
@@ -121,7 +122,7 @@ router.put('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PRO
  *     security:
  *       - bearerAuth: []
  */
-router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), transporteController.eliminarTransporte);
+router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR, PROFILES.EMPRESA), requireTransporteAccess(), transporteController.eliminarTransporte);
 
 /**
  * @swagger
@@ -132,7 +133,7 @@ router.delete('/:id', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, 
  *     security:
  *       - bearerAuth: []
  */
-router.get('/:id/viajes', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR), transporteController.obtenerViajesPorTransporte);
+router.get('/:id/viajes', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR), requireTransporteAccess(), transporteController.obtenerViajesPorTransporte);
 
 /**
  * @swagger
@@ -143,6 +144,6 @@ router.get('/:id/viajes', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRAD
  *     security:
  *       - bearerAuth: []
  */
-router.get('/:id/sin-reservas', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR), transporteController.verificarTransporteSinReservas);
+router.get('/:id/sin-reservas', autenticarToken, permitirPerfiles(PROFILES.ADMINISTRADOR, PROFILES.MOSTRADOR), requireTransporteAccess(), transporteController.verificarTransporteSinReservas);
 
 module.exports = router;

@@ -44,10 +44,17 @@ const autenticarToken = (req, res, next) => {
     const perfilId = Number(usuario.perfil_id) || Number(getProfileId(usuario.perfil));
 
     // Attach normalized user to request
+    // El token guarda "empresa_id"; se expone también como "id_empresa" porque
+    // es el nombre que usan los chequeos de pertenencia.
+    const empresaId = Number(usuario.empresa_id ?? usuario.id_empresa) || null;
+
     req.usuario = {
       ...usuario,
+      id: Number(usuario.id),
       perfil: usuario.perfil || getProfileName(perfilId),
       perfil_id: perfilId,
+      empresa_id: empresaId,
+      id_empresa: empresaId,
     };
     next();
   });

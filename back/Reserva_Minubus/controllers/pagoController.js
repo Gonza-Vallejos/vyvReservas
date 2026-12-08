@@ -1,5 +1,34 @@
 const pagoService = require("../services/pagoService");
 const { sendSuccess, sendError } = require("../utils/responseHandler");
+const crypto = require("crypto");
+
+/**
+ * Verifica la firma x-signature de los webhooks de Mercado Pago.
+ * https://www.mercadopago.com.ar/developers/es/docs/your-integrations/notifications/webhooks
+ * Si MERCADO_PAGO_WEBHOOK_SECRET no está definido, no se verifica (se avisa en el log).
+ */
+const firmaWebhookValida = (req) => {
+  const secret = process.env.MERCADO_PAGO_WEBHOOK_SECRET;
+  if (!secret) return true;
+
+  const signature = req.get("x-signature") || "";
+  const requestId = req.get("x-request-id") || "";
+  const parts = Object.fromEntries(
+    signature.split(",").map((kv) => kv.split("=").map((x) => x && x.trim()))
+  );
+  const { ts, v1 } = parts;
+  if (!ts || !v1) return false;
+
+  let dataId = String(req.query["data.id"] ?? req.body?.data?.id ?? "");
+  if (/^[a-z0-9]+$/i.test(dataId)) dataId = dataId.toLowerCase();
+
+  const manifest = `id:${dataId};request-id:${requestId};ts:${ts};`;
+  const expected = crypto.createHmac("sha256", secret).update(manifest).digest("hex");
+  const a = Buffer.from(expected, "hex");
+  const b = Buffer.from(String(v1), "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};
+
 
 exports.crearPreferencia = async (req, res) => {
   try {
@@ -23,11 +52,18 @@ exports.crearPreferencia = async (req, res) => {
       RESERVA_NO_ENCONTRADA: "Reserva no encontrada",
       VIAJE_NO_ENCONTRADO: "Viaje no encontrado"
     };
-    sendError(res, messages[error.message] || error.message || "Error al crear la preferencia de pago", error.statusCode || 400, error);
+    sendError(res, messages[error.message] || error.message || "Error al crear la preferencia de pago", error.status || error.statusCode || 400, error);
   }
 };
 
 exports.webhook = async (req, res) => {
+  if (req.method === "POST" && !firmaWebhookValida(req)) {
+    console.warn(JSON.stringify({ level: "warn", event: "mp_webhook_invalid_signature", requestId: req.requestId }));
+    return sendError(res, "Firma inválida", 401);
+  }
+  if (!process.env.MERCADO_PAGO_WEBHOOK_SECRET) {
+    console.warn(JSON.stringify({ level: "warn", event: "mp_webhook_signature_not_configured" }));
+  }
   try {
     // Mercado Pago envía IPN por GET y webhooks por POST
     const payload = req.method === 'GET' ? req.query : req.body;
@@ -48,7 +84,7 @@ exports.webhook = async (req, res) => {
     }
   } catch (error) {
     console.error("Error en webhook:", error);
-    sendError(res, "Error al procesar notificación", 500, error);
+    if (!res.headersSent) sendError(res, "Error al procesar notificación", 500, error);
   }
 };
 
@@ -96,7 +132,7 @@ exports.reintentarPago = async (req, res) => {
       PAGO_YA_APROBADO: "La reserva ya tiene un pago aprobado",
       VIAJE_NO_ENCONTRADO: "Viaje no encontrado"
     };
-    sendError(res, messages[error.message] || error.message || "Error al reintentar el pago", error.statusCode || 400, error);
+    sendError(res, messages[error.message] || error.message || "Error al reintentar el pago", error.status || error.statusCode || 400, error);
   }
 };
 
@@ -123,7 +159,7 @@ exports.actualizarComisionEmpresa = async (req, res) => {
     sendSuccess(res, resultado, "Comisión de la empresa actualizada correctamente");
   } catch (error) {
     console.error("Error al actualizar comisión de empresa:", error);
-    sendError(res, error.message || "Error al actualizar la comisión", error.statusCode || 400, error);
+    sendError(res, error.message || "Error al actualizar la comisión", error.status || error.statusCode || 400, error);
   }
 };
 
@@ -160,7 +196,7 @@ exports.vincularMercadoPago = async (req, res) => {
     sendSuccess(res, resultado, "Cuenta de Mercado Pago vinculada exitosamente");
   } catch (error) {
     console.error("Error vinculando Mercado Pago:", error);
-    sendError(res, error.message || "Error al vincular cuenta de Mercado Pago", error.statusCode || 500, error);
+    sendError(res, error.message || "Error al vincular cuenta de Mercado Pago", error.status || error.statusCode || 500, error);
   }
 };
 
@@ -173,6 +209,6 @@ exports.desvincularMercadoPago = async (req, res) => {
     sendSuccess(res, resultado, "Cuenta de Mercado Pago desvinculada exitosamente");
   } catch (error) {
     console.error("Error desvinculando Mercado Pago:", error);
-    sendError(res, error.message || "Error al desvincular cuenta", error.statusCode || 500, error);
+    sendError(res, error.message || "Error al desvincular cuenta", error.status || error.statusCode || 500, error);
   }
 };

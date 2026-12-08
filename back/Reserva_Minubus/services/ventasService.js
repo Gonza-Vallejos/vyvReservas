@@ -17,8 +17,10 @@ class VentasService {
 
   async create(ventaData, detalleData) {
     const { reserva_id } = ventaData;
-    
-    const nuevaVenta = await Ventas.create(ventaData);
+
+    const nuevaVenta = await Ventas.create(ventaData, {
+      fields: ["fecha", "hora", "totalVentas", "reserva_id"],
+    });
     
     if (detalleData) {
       const reserva = await Reserva.findByPk(reserva_id);
@@ -28,12 +30,13 @@ class VentasService {
       if (!viaje) throw new Error("VIAJE_NOT_FOUND");
 
       const subTotal = viaje.precio * ventaData.totalVentas;
-      const precioFinal = subTotal - (detalleData.descuento || 0);
 
+      const descuento = Math.max(0, Math.min(Number(detalleData.descuento) || 0, subTotal));
       await DetalleVenta.create({
-        ...detalleData,
+        formaPago: detalleData.formaPago,
+        descuento,
         subTotal,
-        precioFinal,
+        precioFinal: subTotal - descuento,
         ventas_id: nuevaVenta.id
       });
     }

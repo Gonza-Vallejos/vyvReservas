@@ -1,10 +1,14 @@
 const reservaService = require("../services/reservaService");
 const { sendSuccess, sendError } = require("../utils/responseHandler");
 const appLogger = require("../utils/logger");
+const { isAdmin } = require("../middlewares/accessControl");
 
 exports.obtenerReservas = async (req, res) => {
   try {
-    const reservas = await reservaService.getAll();
+    // Solo el admin ve todas; empresa y mostrador ven las de su empresa.
+    const reservas = isAdmin(req.usuario)
+      ? await reservaService.getAll()
+      : await reservaService.getReservasByEmpresa(req.usuario.id_empresa);
     sendSuccess(res, reservas);
   } catch (error) {
     sendError(res, "Error al obtener las reservas", 500, error);
@@ -13,7 +17,7 @@ exports.obtenerReservas = async (req, res) => {
 
 exports.obtenerReservaPorId = async (req, res) => {
   try {
-    const reserva = await reservaService.getById(req.query.id || req.params.id);
+    const reserva = await reservaService.getById(req.params.id);
     if (!reserva) return sendError(res, "Reserva no encontrada", 404);
     sendSuccess(res, reserva);
   } catch (error) {
@@ -23,7 +27,8 @@ exports.obtenerReservaPorId = async (req, res) => {
 
 exports.obtenerReservasPorUsuario = async (req, res) => {
   try {
-    const usuarioId = req.query.id || req.usuario?.id;
+    // Solo el admin puede consultar las reservas de otro usuario.
+    const usuarioId = (isAdmin(req.usuario) && req.query.id) || req.usuario.id;
     const reservas = await reservaService.getByUsuario(usuarioId);
     sendSuccess(res, reservas);
   } catch (error) {
@@ -67,9 +72,10 @@ exports.crearReserva = async (req, res) => {
 
 exports.actualizarReserva = async (req, res) => {
   try {
-    const actualizado = await reservaService.update(req.params.id, req.body);
-    if (!actualizado) return sendError(res, "Reserva no encontrada", 404);
-    sendSuccess(res, null, "Reserva actualizada");
+    // El :id de esta ruta es el de un PASAJERO (así lo usa la app y el validador).
+    const actualizado = await reservaService.updatePasajero(req.params.id, req.body);
+    if (!actualizado) return sendError(res, "Pasajero no encontrado", 404);
+    sendSuccess(res, null, "Pasajero actualizado");
   } catch (error) {
     sendError(res, "Error al actualizar la reserva", 500, error);
   }

@@ -306,8 +306,19 @@ class ReservaService {
     return nuevaReserva;
   }
 
-  async update(id, updateData) {
-    const [rowsUpdated] = await Reserva.update(updateData, {
+  /**
+   * Actualiza los datos personales de un pasajero. Solo campos explícitos:
+   * nunca reserva_id, numeroAsiento ni eliminado.
+   */
+  async updatePasajero(id, data) {
+    const changes = {
+      nombre: String(data.nombre).trim(),
+      apellido: String(data.apellido).trim(),
+      dni: parseInt(data.dni, 10),
+      ubicacionOrigen: String(data.ubicacionOrigen).trim(),
+      ubicacionDestino: String(data.ubicacionDestino).trim(),
+    };
+    const [rowsUpdated] = await Pasajeros.update(changes, {
       where: { id, eliminado: "no" }
     });
     return rowsUpdated > 0;

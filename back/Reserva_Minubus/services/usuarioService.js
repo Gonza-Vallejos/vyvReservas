@@ -41,8 +41,14 @@ class UsuarioService {
     const hashedPassword = await bcrypt.hash(contrasenia, saltRounds);
     const tokenVerificacion = uuidv4();
 
+    // Solo se aceptan campos explícitos: nunca perfil, verificado, eliminado, tokens, etc.
     const nuevoUsuario = await Usuario.create({
-      ...userData,
+      nombre: String(userData.nombre).trim(),
+      apellido: String(userData.apellido).trim(),
+      dni: Number(userData.dni),
+      telefono: String(userData.telefono),
+      email: String(email).trim().toLowerCase(),
+      usuario: String(userData.usuario).trim(),
       contrasenia: hashedPassword,
       perfil_id: PROFILES.CLIENTE,
       verificado: false,
@@ -63,8 +69,10 @@ class UsuarioService {
       throw new Error("EMPRESA_REQUIRED");
     }
 
-    const rawPassword = userData.contrasenia || '123456';
-    const hashedPassword = await bcrypt.hash(rawPassword, 10);
+    if (!userData.contrasenia) {
+      throw new Error("PASSWORD_REQUIRED");
+    }
+    const hashedPassword = await bcrypt.hash(userData.contrasenia, 10);
     
     // Si no enviaron 'usuario', autogenerar basado en nombre.apellido o DNI
     const baseUsername = userData.usuario 
@@ -124,7 +132,7 @@ class UsuarioService {
   }
 
   async updatePassword(id, contraseniaActual, nuevaContrasenia) {
-    const usuario = await Usuario.findByPk(id);
+    const usuario = await Usuario.scope("withSecrets").findByPk(id);
     if (!usuario) return { error: "NOT_FOUND" };
 
     const coincide = await bcrypt.compare(contraseniaActual, usuario.contrasenia);

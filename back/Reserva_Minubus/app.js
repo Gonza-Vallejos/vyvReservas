@@ -1,3 +1,21 @@
+require('dotenv').config();
+
+// Validación de configuración obligatoria: mejor no arrancar que arrancar inseguro.
+(() => {
+  const faltantes = ['JWT_SECRET', 'DATABASE_URL'].filter((k) => !process.env[k]);
+  if (faltantes.length) {
+    console.error(`❌ Faltan variables de entorno obligatorias: ${faltantes.join(', ')}`);
+    process.exit(1);
+  }
+  if (process.env.NODE_ENV === 'production' && process.env.JWT_SECRET.length < 32) {
+    console.error('❌ JWT_SECRET es demasiado corto para producción (mínimo 32 caracteres).');
+    process.exit(1);
+  }
+  if (process.env.ALLOW_MOCK_PAYMENTS === 'true' && process.env.NODE_ENV === 'production') {
+    console.warn('⚠️  ALLOW_MOCK_PAYMENTS=true se ignora en producción.');
+  }
+})();
+
 const express = require('express');
 const path = require('path');
 const cookieParser = require('cookie-parser');
@@ -11,7 +29,6 @@ const { randomUUID } = require('crypto');
 const appLogger = require('./utils/logger');
 const rateLimit = require('express-rate-limit');
 
-require('dotenv').config();
 const { SESSION_COOKIE_NAME } = require('./utils/sessionCookie');
 
 // Routers

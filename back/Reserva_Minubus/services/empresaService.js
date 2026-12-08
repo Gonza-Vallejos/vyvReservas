@@ -35,7 +35,10 @@ class EmpresaService {
   }
 
   async create(empresaData) {
-    return await Empresa.create(empresaData);
+    const creada = await Empresa.create(empresaData, {
+      fields: ["nombre", "direccion", "cuit", "telefono", "email", "localidad_id"],
+    });
+    return this.getById(creada.id);
   }
 
   async update(id, updateData) {

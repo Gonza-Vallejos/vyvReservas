@@ -91,6 +91,14 @@ module.exports = (sequelize, DataTypes) => {
       sequelize,
       modelName: "Empresa",
       tableName: "Empresa",
+      // Credenciales de Mercado Pago nunca salen por la API.
+      // Usar Empresa.scope("withSecrets") solo en el servicio de pagos.
+      defaultScope: {
+        attributes: { exclude: ["mp_access_token", "mp_refresh_token"] },
+      },
+      scopes: {
+        withSecrets: {},
+      },
     }
   );
 

@@ -27,15 +27,19 @@ class MedioTransporteService {
   }
 
   async create(data) {
-    return await MedioTransporte.create(data);
+    return await MedioTransporte.create(data, {
+      fields: ["nombre", "patente", "marca", "cantLugares", "empresa_id"],
+    });
   }
 
   async update(id, data) {
     const { cantLugares } = data;
     const hoy = new Date().toISOString().split("T")[0];
 
+    // empresa_id y eliminado no se pueden cambiar por esta vía.
     const [rowsUpdated] = await MedioTransporte.update(data, {
-      where: { id, eliminado: "no" }
+      where: { id, eliminado: "no" },
+      fields: ["nombre", "patente", "marca", "cantLugares"],
     });
 
     if (rowsUpdated > 0 && cantLugares !== undefined) {
