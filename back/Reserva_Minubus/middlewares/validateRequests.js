@@ -3,7 +3,7 @@
  * Cada campo se valida por tipo y largo; los campos que no figuran acá
  * no se usan en el controlador/servicio correspondiente.
  */
-const { body, param } = require("express-validator");
+const { body, param, query } = require("express-validator");
 const { handleValidation } = require("./validate");
 
 const idBody = (field, label) =>
@@ -113,7 +113,17 @@ const normalizarPasajeros = (req, res, next) => {
   next();
 };
 
+// ?empresaId= opcional en los listados del admin (viajes, reservas, usuarios).
+const filtroEmpresa = [
+  query("empresaId")
+    .optional({ values: "falsy" })
+    .isInt({ min: 1 }).withMessage("empresaId debe ser un número entero positivo.")
+    .toInt(),
+  handleValidation,
+];
+
 module.exports = {
+  filtroEmpresa,
   login,
   recuperarContrasenia,
   tokenVerificacion,

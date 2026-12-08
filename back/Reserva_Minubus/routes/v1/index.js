@@ -107,7 +107,7 @@ router.use("/auth", authR);
 
 /* ============================ USUARIOS ============================ */
 const usuarios = express.Router();
-usuarios.get("/", auth, roles(ADMIN), usuarioController.obtenerUsuarios);
+usuarios.get("/", auth, roles(ADMIN), V.filtroEmpresa, usuarioController.obtenerUsuarios);
 usuarios.post("/", validateUsuario, usuarioController.crearUsuario);
 usuarios.get("/:id", auth, roles(...TODOS), AC.requireUsuarioAccess({ staffProfiles: [EMPRESA, MOSTRADOR] }), usuarioController.obtenerUsuarioPorId);
 const updateUsuario = [auth, roles(...TODOS), AC.requireUsuarioAccess({ staffProfiles: [EMPRESA] }), validateUpdateUsuario, usuarioController.actualizarUsuario];
@@ -178,7 +178,7 @@ router.use("/transportes", transportes);
 
 /* ============================== VIAJES ============================ */
 const viajes = express.Router();
-viajes.get("/", auth, roles(ADMIN, EMPRESA, MOSTRADOR), viajesController.obtenerViajes);
+viajes.get("/", auth, roles(ADMIN, EMPRESA, MOSTRADOR), V.filtroEmpresa, viajesController.obtenerViajes);
 viajes.get("/disponibles", viajesController.obtenerViajesDisponibles); // búsqueda pública
 viajes.post("/", auth, roles(EMPRESA, MOSTRADOR), validateViaje, transporteDelBody, viajesController.crearViaje);
 viajes.get("/:id", auth, roles(...TODOS), viajesController.obtenerViajePorId);
@@ -192,7 +192,7 @@ router.use("/viajes", viajes);
 
 /* ============================= RESERVAS =========================== */
 const reservas = express.Router();
-reservas.get("/", auth, roles(ADMIN, CLIENTE, EMPRESA, MOSTRADOR), reservaController.listarReservas);
+reservas.get("/", auth, roles(ADMIN, CLIENTE, EMPRESA, MOSTRADOR), V.filtroEmpresa, reservaController.listarReservas);
 reservas.post("/", auth, roles(ADMIN, CLIENTE, MOSTRADOR), V.normalizarPasajeros, prepararReserva, validateReserva, validatePasajero, reservaController.crearReserva);
 reservas.get("/:id", auth, roles(ADMIN, CLIENTE, EMPRESA, MOSTRADOR), AC.requireReservaAccess(), reservaController.obtenerReservaPorId);
 reservas.delete("/:id", auth, roles(ADMIN, CLIENTE, EMPRESA, MOSTRADOR), AC.requireReservaAccess(), reservaController.eliminarReserva);

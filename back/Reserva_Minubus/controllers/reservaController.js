@@ -6,13 +6,13 @@ const { isAdmin, isCliente } = require("../middlewares/accessControl");
 
 /**
  * GET /api/v1/reservas — colección filtrada según quién pregunta:
- * admin → todas; empresa/mostrador → las de su empresa; cliente → las propias.
+ * admin → todas (o las de ?empresaId=); empresa/mostrador → las de su empresa; cliente → las propias.
  */
 exports.listarReservas = async (req, res) => {
   try {
     const pagination = parsePagination(req);
     let reservas;
-    if (isAdmin(req.usuario)) reservas = await reservaService.getAll(pagination);
+    if (isAdmin(req.usuario)) reservas = await reservaService.getAll(pagination, { empresaId: req.query.empresaId || null });
     else if (isCliente(req.usuario)) reservas = await reservaService.getByUsuario(req.usuario.id, pagination);
     else reservas = await reservaService.getReservasByEmpresa(req.usuario.id_empresa, pagination);
     sendList(res, reservas, pagination);

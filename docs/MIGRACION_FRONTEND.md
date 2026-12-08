@@ -82,6 +82,7 @@ Siempre paginados: `?page=1&limit=20` (máximo 100). La respuesta trae `data: [.
 | `GET /empresas/:id/reportes/pasajeros` | Pasajeros de la empresa con su viaje |
 | `GET /empresas/:id/reportes/ganancia-por-viaje` | Ahora incluye el transporte |
 | `GET /pagos/oauth/callback` | Retorno del OAuth de Mercado Pago. Antes no existía, así que la vinculación automática nunca podía terminar. El `state` va firmado para que nadie pueda vincular su cuenta a una empresa ajena. Redirige a la web con `/dashboard?mp=vinculado`, `cancelado`, `error` o `estado-invalido`. |
+| `GET /viajes`, `/reservas`, `/usuarios` con `?empresaId=` | Solo admin: limita el listado a una empresa (para el resto se ignora; un valor inválido da 400). Además los listados del admin ahora traen la empresa: viajes en `MedioTransporte.Empresa`; reservas con `Viaje` (unidad y empresa), `Usuario`, `Pasajeros`, `empresa` y `pagado`; usuarios con `empresa: { id, nombre }`. |
 | `POST /ventas` | Ahora recibe `{ reservaId, formaPago, descuento? }`. Pasajes, subtotal, fecha y hora los calcula el servidor. Una reserva no se puede cobrar dos veces. |
 
 Se eliminaron:

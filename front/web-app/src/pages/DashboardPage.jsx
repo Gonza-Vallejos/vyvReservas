@@ -107,8 +107,24 @@ const getRoleLabel = (perfilId) => {
   if (perfilId === PROFILES.MOSTRADOR) return 'Mostrador';
   if (perfilId === PROFILES.EMPRESA) return 'Dueño';
   if (perfilId === PROFILES.ADMINISTRADOR) return 'Administrador';
+  if (perfilId === PROFILES.CLIENTE) return 'Cliente';
   return 'Usuario';
 };
+
+// Empresa a la que pertenece cada registro (los listados del admin la traen incluida).
+const empresaIdDeViaje = (v) => v?.MedioTransporte?.empresa_id ?? v?.MedioTransporte?.Empresa?.id ?? null;
+const empresaIdDeReserva = (r) => r?.empresa?.id ?? empresaIdDeViaje(r?.Viaje);
+const empresaIdDeUsuario = (u) => u?.empresa?.id ?? u?.id_empresa ?? null;
+const pasajerosDeReserva = (r) => r?.Pasajeros?.length || 1;
+
+const PERFILES_FILTRO = [
+  { id: '', label: 'Todos' },
+  { id: 2, label: 'Clientes' },
+  { id: 5, label: 'Dueños' },
+  { id: 3, label: 'Mostrador' },
+  { id: 4, label: 'Choferes' },
+  { id: 1, label: 'Administradores' },
+];
 
 const getRoleBadgeVariant = (perfilId) => {
   if (perfilId === PROFILES.CHOFER) return 'primary';
@@ -360,6 +376,8 @@ const IconButton = ({ icon: Icon, label, onClick, variant = 'default', disabled 
   );
 };
 
+const SidebarSection = ({ label }) => <div className="dashboard-sidebar__section">{label}</div>;
+
 const SidebarItem = ({ icon: Icon, label, badgeCount, active, onClick }) => (
   <button
     type="button"
@@ -432,6 +450,9 @@ const DashboardPage = () => {
   const [empresas, setEmpresas] = useState([]);
   const [miEmpresa, setMiEmpresa] = useState(null);
   const [allUsers, setAllUsers] = useState([]);
+  // Super admin: '' = todas las empresas; si no, el id de la empresa elegida.
+  const [empresaFiltro, setEmpresaFiltro] = useState('');
+  const [perfilFiltro, setPerfilFiltro] = useState('');
   const [empresaOwners, setEmpresaOwners] = useState({});
 
   // Estados de Comisiones y Marketplace Mercado Pago
@@ -522,44 +543,64 @@ const DashboardPage = () => {
 
   const [tripViewMode, setTripViewMode] = useState('dia'); // 'dia' | 'todos'
 
+  const filtraEmpresa = isSuperAdmin && empresaFiltro !== '';
+  const empresaFiltroId = Number(empresaFiltro);
+  const viajesVista = useMemo(
+    () => (filtraEmpresa ? viajes.filter((v) => Number(empresaIdDeViaje(v)) === empresaFiltroId) : viajes),
+    [viajes, filtraEmpresa, empresaFiltroId]
+  );
+  const reservasVista = useMemo(
+    () => (filtraEmpresa ? reservas.filter((r) => Number(empresaIdDeReserva(r)) === empresaFiltroId) : reservas),
+    [reservas, filtraEmpresa, empresaFiltroId]
+  );
+  const usuariosVista = useMemo(() => {
+    let lista = allUsers;
+    if (filtraEmpresa) lista = lista.filter((u) => Number(empresaIdDeUsuario(u)) === empresaFiltroId);
+    if (perfilFiltro !== '') lista = lista.filter((u) => Number(u.perfil_id) === Number(perfilFiltro));
+    return lista;
+  }, [allUsers, filtraEmpresa, empresaFiltroId, perfilFiltro]);
+  const empresaFiltroNombre = filtraEmpresa
+    ? empresas.find((e) => Number(e.id) === empresaFiltroId)?.nombre || `Empresa #${empresaFiltroId}`
+    : null;
+
   const tripCountByDate = useMemo(() => {
     const counts = {};
-    viajes.forEach((v) => {
+    viajesVista.forEach((v) => {
       if (!v.fechaViaje) return;
       const d = String(v.fechaViaje).split('T')[0];
       if (d) counts[d] = (counts[d] || 0) + 1;
     });
     return counts;
-  }, [viajes]);
+  }, [viajesVista]);
 
   const viajesDelDia = useMemo(() => {
-    return viajes.filter((v) => {
+    return viajesVista.filter((v) => {
       const tripDate = String(v.fechaViaje).split('T')[0];
       return tripDate === selectedTripDate;
     });
-  }, [viajes, selectedTripDate]);
+  }, [viajesVista, selectedTripDate]);
 
   const displayedViajes = useMemo(() => {
     if (tripViewMode === 'todos') {
-      return [...viajes].sort((a, b) => {
+      return [...viajesVista].sort((a, b) => {
         const dateA = `${String(a.fechaViaje || '').split('T')[0]} ${a.horarioSalida || ''}`;
         const dateB = `${String(b.fechaViaje || '').split('T')[0]} ${b.horarioSalida || ''}`;
         return dateA.localeCompare(dateB);
       });
     }
     return viajesDelDia;
-  }, [viajes, tripViewMode, viajesDelDia]);
+  }, [viajesVista, tripViewMode, viajesDelDia]);
 
-  const reservasActivas = useMemo(() => reservas.filter((r) => r.eliminado !== 'si'), [reservas]);
+  const reservasActivas = useMemo(() => reservasVista.filter((r) => r.eliminado !== 'si'), [reservasVista]);
 
   const totalPasajeros = useMemo(() => {
-    return reservasActivas.reduce((sum, r) => sum + (r.Pasajeros?.length || r.asientos_reservados || 1), 0);
+    return reservasActivas.reduce((sum, r) => sum + pasajerosDeReserva(r), 0);
   }, [reservasActivas]);
 
   const totalIngresos = useMemo(() => {
     return reservasActivas.reduce((sum, r) => {
       const precio = Number(r.Viaje?.precio) || 0;
-      const pasajeros = r.Pasajeros?.length || r.asientos_reservados || 1;
+      const pasajeros = pasajerosDeReserva(r);
       return sum + precio * pasajeros;
     }, 0);
   }, [reservasActivas]);
@@ -582,13 +623,70 @@ const DashboardPage = () => {
   const topRoutes = useMemo(() => {
     const map = {};
     reservasActivas.forEach((r) => {
-      const key = `${r.Viaje?.origenLocalidad || 'Origen'} → ${r.Viaje?.destinoLocalidad || 'Destino'}`;
-      map[key] = (map[key] || 0) + (r.Pasajeros?.length || 1);
+      if (!r.Viaje?.origenLocalidad || !r.Viaje?.destinoLocalidad) return;
+      const key = `${r.Viaje.origenLocalidad} → ${r.Viaje.destinoLocalidad}`;
+      map[key] = (map[key] || 0) + pasajerosDeReserva(r);
     });
     return Object.entries(map)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5);
   }, [reservasActivas]);
+
+  // Super admin: ingresos estimados, pasajeros y comisiones por empresa.
+  const resumenPorEmpresa = useMemo(() => {
+    if (!isSuperAdmin) return [];
+    const filas = new Map(
+      empresas.map((e) => [Number(e.id), {
+        id: Number(e.id), nombre: e.nombre, viajes: 0, reservas: 0, pasajeros: 0,
+        ingresosEstimados: 0, cobrado: 0, comision: 0, neto: 0, comisionPorcentaje: null,
+      }])
+    );
+    viajes.forEach((v) => {
+      const fila = filas.get(Number(empresaIdDeViaje(v)));
+      if (fila) fila.viajes += 1;
+    });
+    reservas.filter((r) => r.eliminado !== 'si').forEach((r) => {
+      const fila = filas.get(Number(empresaIdDeReserva(r)));
+      if (!fila) return;
+      const pax = pasajerosDeReserva(r);
+      fila.reservas += 1;
+      fila.pasajeros += pax;
+      fila.ingresosEstimados += (Number(r.Viaje?.precio) || 0) * pax;
+    });
+    (metricasComisiones?.empresas || []).forEach((m) => {
+      const fila = filas.get(Number(m.empresaId));
+      if (!fila) return;
+      fila.cobrado = Number(m.totalRecaudado) || 0;
+      fila.comision = Number(m.totalComision) || 0;
+      fila.neto = Number(m.totalNeto) || 0;
+      fila.comisionPorcentaje = m.comisionPorcentaje;
+    });
+    return [...filas.values()]
+      .filter((f) => !filtraEmpresa || f.id === empresaFiltroId)
+      .sort((a, b) => b.ingresosEstimados - a.ingresosEstimados);
+  }, [isSuperAdmin, empresas, viajes, reservas, metricasComisiones, filtraEmpresa, empresaFiltroId]);
+
+  // Comisiones filtradas por la empresa elegida.
+  const comisionesVista = useMemo(() => {
+    if (!metricasComisiones) return null;
+    if (!filtraEmpresa) return metricasComisiones;
+    const empresasM = (metricasComisiones.empresas || []).filter((e) => Number(e.empresaId) === empresaFiltroId);
+    const totalRecaudado = empresasM.reduce((a, e) => a + (Number(e.totalRecaudado) || 0), 0);
+    const totalComisiones = empresasM.reduce((a, e) => a + (Number(e.totalComision) || 0), 0);
+    return {
+      ...metricasComisiones,
+      empresas: empresasM,
+      ultimasTransacciones: (metricasComisiones.ultimasTransacciones || []).filter((t) => Number(t.empresa?.id) === empresaFiltroId),
+      resumen: {
+        totalRecaudado,
+        totalComisionesPlataforma: totalComisiones,
+        totalNetoEmpresas: empresasM.reduce((a, e) => a + (Number(e.totalNeto) || 0), 0),
+        comisionPromedioPorcentaje: totalRecaudado > 0
+          ? Math.round((totalComisiones / totalRecaudado) * 1000) / 10
+          : empresasM[0]?.comisionPorcentaje ?? 10,
+      },
+    };
+  }, [metricasComisiones, filtraEmpresa, empresaFiltroId]);
 
   const fetchData = useCallback(async () => {
     if (!user) return;
@@ -604,7 +702,7 @@ const DashboardPage = () => {
         isSuperAdmin ? Promise.resolve({ data: { data: null } }) : (empresaId ? empresaService.obtenerPorId(empresaId) : Promise.resolve({ data: { data: null } })),
         isSuperAdmin ? reservaService.listarTodas() : (empresaId ? reservaService.obtenerPorEmpresa(empresaId) : Promise.resolve({ data: { data: [] } })),
         isSuperAdmin ? empresaService.listarTodas() : Promise.resolve({ data: { data: [] } }),
-        isSuperAdmin ? viajeService.listarTodas() : Promise.resolve({ data: { data: [] } }),
+        isSuperAdmin ? viajeService.obtenerLocalidades() : Promise.resolve({ data: { data: [] } }),
         isSuperAdmin ? usuarioService.listarTodos() : Promise.resolve({ data: { data: [] } }),
       ]);
 
@@ -656,6 +754,13 @@ const DashboardPage = () => {
       if (usersRes.status === 'fulfilled') {
         currentUsers = usersRes.value?.data?.data || usersRes.value?.data || [];
         setAllUsers(currentUsers);
+      }
+
+      // Super admin: las métricas de comisiones alimentan "Ganancias por empresa" en Estadísticas.
+      if (isSuperAdmin) {
+        pagoService.obtenerMetricasComisiones()
+          .then((res) => setMetricasComisiones(res.data?.data || res.data || null))
+          .catch((e) => console.warn('Error al cargar métricas de comisiones:', e));
       }
 
       // Si es SuperAdmin, consultar los usuarios asociados a cada empresa para obtener el dueño
@@ -916,6 +1021,15 @@ const DashboardPage = () => {
         .dashboard-sidebar__nav { flex: 1; overflow-y: auto; padding: 0 var(--space-3); }
         .dashboard-sidebar__item { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-3); background: transparent; color: var(--text-muted); border: none; font-weight: 700; font-size: var(--text-sm); font-family: var(--font-body); transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease; margin-bottom: var(--space-2); }
         .dashboard-sidebar__item-inner { display: flex; align-items: center; gap: var(--space-3); }
+        .dashboard-sidebar__section { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; padding: var(--space-3) var(--space-4) var(--space-1); }
+        .dashboard-filter-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-5); background: var(--color-surface); border: 1px solid var(--border); border-radius: var(--radius-3); color: var(--text-muted); }
+        .dashboard-filter-bar__label { font-weight: 700; color: var(--color-text); font-size: var(--text-sm); }
+        .dashboard-filter-bar__select { min-width: 220px; padding: 8px 12px; border: 1.5px solid var(--border); border-radius: var(--radius-2, 8px); background: var(--color-surface); color: var(--color-text); font-weight: 600; font-family: var(--font-body); cursor: pointer; }
+        .dashboard-filter-bar__clear { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; border: none; border-radius: 9999px; background: var(--surface-hover); color: var(--color-text); font-weight: 600; font-size: var(--text-sm); cursor: pointer; }
+        .dashboard-filter-bar__hint { margin-left: auto; font-size: var(--text-sm); }
+        .dashboard-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-4); }
+        .dashboard-link-btn { padding: 0; border: none; background: none; font: inherit; font-weight: 700; color: var(--color-primary); cursor: pointer; text-align: left; }
+        .dashboard-link-btn:hover { text-decoration: underline; }
         .dashboard-sidebar__item:hover:not(.dashboard-sidebar__item--active) { background: var(--surface-hover); color: var(--color-text); }
         .dashboard-sidebar__item--active { background: var(--color-primary); color: #ffffff; box-shadow: var(--shadow-md); }
         .dashboard-sidebar__item--active .dashboard-sidebar__badge { background: rgba(255,255,255,0.25); color: #ffffff; }
@@ -1108,12 +1222,14 @@ const DashboardPage = () => {
           <SidebarItem id="resumen" icon={LayoutDashboard} label="Resumen" active={activeTab === 'resumen'} onClick={() => { setActiveTab('resumen'); setMobileSidebarOpen(false); }} />
           {isSuperAdmin ? (
             <>
+              <SidebarItem id="estadisticas" icon={TrendingUp} label="Estadísticas" active={activeTab === 'estadisticas'} onClick={() => { setActiveTab('estadisticas'); setMobileSidebarOpen(false); fetchMetricasComisiones(); }} />
+              <SidebarSection label="Operación" />
+              <SidebarItem id="viajes" icon={Bus} label="Viajes" badgeCount={viajesVista.length} active={activeTab === 'viajes'} onClick={() => { setActiveTab('viajes'); setMobileSidebarOpen(false); }} />
+              <SidebarItem id="reservas" icon={BookmarkCheck} label="Reservas" badgeCount={reservasVista.length} active={activeTab === 'reservas'} onClick={() => { setActiveTab('reservas'); setMobileSidebarOpen(false); }} />
+              <SidebarSection label="Administración" />
               <SidebarItem id="empresas" icon={Building2} label="Empresas" badgeCount={empresas.length} active={activeTab === 'empresas'} onClick={() => { setActiveTab('empresas'); setMobileSidebarOpen(false); }} />
-              <SidebarItem id="comisiones" icon={DollarSign} label="Comisiones & MP" active={activeTab === 'comisiones'} onClick={() => { setActiveTab('comisiones'); setMobileSidebarOpen(false); fetchMetricasComisiones(); }} />
-              <SidebarItem id="usuarios" icon={Users} label="Usuarios" badgeCount={allUsers.length} active={activeTab === 'usuarios'} onClick={() => { setActiveTab('usuarios'); setMobileSidebarOpen(false); }} />
-              <SidebarItem id="viajes" icon={Bus} label="Todos los Viajes" badgeCount={viajes.length} active={activeTab === 'viajes'} onClick={() => { setActiveTab('viajes'); setMobileSidebarOpen(false); }} />
-              <SidebarItem id="reservas" icon={BookmarkCheck} label="Todas las Reservas" badgeCount={reservas.length} active={activeTab === 'reservas'} onClick={() => { setActiveTab('reservas'); setMobileSidebarOpen(false); }} />
-              <SidebarItem id="estadisticas" icon={TrendingUp} label="Estadísticas" active={activeTab === 'estadisticas'} onClick={() => { setActiveTab('estadisticas'); setMobileSidebarOpen(false); }} />
+              <SidebarItem id="usuarios" icon={Users} label="Usuarios" badgeCount={usuariosVista.length} active={activeTab === 'usuarios'} onClick={() => { setActiveTab('usuarios'); setMobileSidebarOpen(false); }} />
+              <SidebarItem id="comisiones" icon={DollarSign} label="Ganancias y comisiones" active={activeTab === 'comisiones'} onClick={() => { setActiveTab('comisiones'); setMobileSidebarOpen(false); fetchMetricasComisiones(); }} />
             </>
           ) : (
             <>
@@ -1147,13 +1263,13 @@ const DashboardPage = () => {
               {
                 resumen: 'Panel de Control',
                 empresas: 'Empresas Registradas',
-                comisiones: 'Comisiones & Mercado Pago',
+                comisiones: 'Ganancias y Comisiones',
                 usuarios: 'Usuarios del Sistema',
-                viajes: isSuperAdmin ? 'Todos los Viajes del Sistema' : 'Gestión de Viajes',
-                reservas: isSuperAdmin ? 'Todas las Reservas del Sistema' : 'Control de Reservas',
+                viajes: isSuperAdmin ? 'Viajes' : 'Gestión de Viajes',
+                reservas: isSuperAdmin ? 'Reservas' : 'Control de Reservas',
                 flota: 'Flota de Vehículos',
                 choferes: 'Personal y Choferes',
-                estadisticas: 'Estadísticas Globales',
+                estadisticas: isSuperAdmin ? 'Estadísticas' : 'Estadísticas Globales',
                 'mi-empresa': 'Mi Empresa',
               }[activeTab] || activeTab
             }</h1>
@@ -1189,6 +1305,32 @@ const DashboardPage = () => {
           )}
         </header>
 
+        {isSuperAdmin && ['resumen', 'estadisticas', 'viajes', 'reservas', 'usuarios', 'comisiones'].includes(activeTab) && (
+          <div className="dashboard-filter-bar animate-fade-in">
+            <Building2 size={18} aria-hidden="true" />
+            <label htmlFor="filtro-empresa" className="dashboard-filter-bar__label">Empresa</label>
+            <select
+              id="filtro-empresa"
+              className="dashboard-filter-bar__select"
+              value={empresaFiltro}
+              onChange={(e) => setEmpresaFiltro(e.target.value)}
+            >
+              <option value="">Todas las empresas</option>
+              {empresas.map((emp) => (
+                <option key={emp.id} value={emp.id}>{emp.nombre}</option>
+              ))}
+            </select>
+            {filtraEmpresa && (
+              <button type="button" className="dashboard-filter-bar__clear" onClick={() => setEmpresaFiltro('')}>
+                <X size={14} aria-hidden="true" /> Quitar filtro
+              </button>
+            )}
+            <span className="dashboard-filter-bar__hint">
+              {filtraEmpresa ? `Mostrando solo ${empresaFiltroNombre}` : 'Mostrando todas las empresas'}
+            </span>
+          </div>
+        )}
+
         {loading ? (
           <div className="animate-fade-in">
             <div className="skeleton-grid">
@@ -1209,7 +1351,7 @@ const DashboardPage = () => {
                 <div className="stats-grid">
                   <StatCard icon={DollarSign} label="Ingresos estimados" value={formatCurrency(totalIngresos)} />
                   <StatCard icon={UserCheck} label="Pasajeros" value={totalPasajeros.toLocaleString('es-AR')} variant="success" />
-                  <StatCard icon={Bus} label="Viajes activos" value={viajes.length} variant="accent" />
+                  <StatCard icon={Bus} label="Viajes activos" value={viajesVista.length} variant="accent" />
                   <StatCard icon={BookmarkCheck} label="Reservas activas" value={reservasActivas.length} variant="primary" />
                 </div>
                 <div className="chart-row">
@@ -1229,7 +1371,7 @@ const DashboardPage = () => {
                     />
                   </Card>
                   <Card className="dashboard-chart-card">
-                    <h3 className="dashboard-chart-card__title">Rutas más reservadas</h3>
+                    <h3 className="dashboard-chart-card__title">Destinos más elegidos (pasajeros por ruta)</h3>
                     <InteractiveChart
                       options={{
                         ...chartCommonOptions,
@@ -1266,7 +1408,7 @@ const DashboardPage = () => {
                   >
                     <Bus size={16} />
                     <span>Todos los Viajes</span>
-                    <span className="dashboard-view-mode-tab__count">{viajes.length}</span>
+                    <span className="dashboard-view-mode-tab__count">{viajesVista.length}</span>
                   </button>
                 </div>
 
@@ -1303,7 +1445,7 @@ const DashboardPage = () => {
                   {tripViewMode === 'todos' && (
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 20px', borderBottom: '1px solid var(--border)', background: '#f8fafc', flexWrap: 'wrap', gap: '10px' }}>
                       <div style={{ fontSize: '0.88rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-                        🚍 Total de {viajes.length} {viajes.length === 1 ? 'viaje registrado' : 'viajes registrados'} en la empresa
+                        🚍 Total de {viajesVista.length} {viajesVista.length === 1 ? 'viaje registrado' : 'viajes registrados'}{isSuperAdmin ? (filtraEmpresa ? ` en ${empresaFiltroNombre}` : ' en todas las empresas') : ' en la empresa'}
                       </div>
                       <div style={{ fontSize: '0.82rem', color: 'var(--color-primary)', fontWeight: 600 }}>
                         Ordenados cronológicamente por fecha y horario
@@ -1326,7 +1468,7 @@ const DashboardPage = () => {
                     </div>
                   ) : (
                     <DashboardTable
-                      headers={['Ruta', 'Fecha y hora', 'Unidad / Chofer', 'Pasajeros', 'Acciones']}
+                      headers={isSuperAdmin ? ['Ruta', 'Fecha y hora', 'Empresa', 'Unidad / Chofer', 'Pasajeros', 'Acciones'] : ['Ruta', 'Fecha y hora', 'Unidad / Chofer', 'Pasajeros', 'Acciones']}
                       caption={tripViewMode === 'dia' ? `Viajes del día ${selectedTripDate}` : 'Todos los viajes de la empresa'}
                     >
                       {displayedViajes.map((v) => {
@@ -1352,6 +1494,11 @@ const DashboardPage = () => {
                               <div className="dashboard-table__title">{formatTime(v.horarioSalida)} hs</div>
                               <div className="dashboard-table__text">{v.fechaViaje}</div>
                             </td>
+                            {isSuperAdmin && (
+                              <td>
+                                <div className="dashboard-table__title">{v.MedioTransporte?.Empresa?.nombre || 'Sin empresa'}</div>
+                              </td>
+                            )}
                             <td>
                               <div className="dashboard-table__title">{vehicle?.nombre || 'Sin unidad'}</div>
                               <div className="dashboard-table__text">{getFullName(driver) || 'Sin chofer'}</div>
@@ -1421,22 +1568,22 @@ const DashboardPage = () => {
             {activeTab === 'reservas' && (
               <div className="animate-fade-in dashboard-tab">
                 <Card className="table-card" padded={false}>
-                  {reservas.length === 0 ? (
+                  {reservasVista.length === 0 ? (
                     <EmptyState
                       icon={BookmarkCheck}
                       title="No hay reservas registradas"
-                      description="Todavía no se realizaron reservas para esta empresa."
+                      description={isSuperAdmin && !filtraEmpresa ? 'Todavía no se realizaron reservas en el sistema.' : 'Todavía no se realizaron reservas para esta empresa.'}
                     />
                   ) : (
                     <DashboardTable
-                      headers={['Reserva / Viaje', 'Cliente', 'Pasajeros', 'Estado', 'Acciones']}
+                      headers={isSuperAdmin ? ['Reserva / Viaje', 'Empresa', 'Cliente', 'Pasajeros', 'Estado', 'Acciones'] : ['Reserva / Viaje', 'Cliente', 'Pasajeros', 'Estado', 'Acciones']}
                       caption="Listado de reservas"
                     >
-                      {reservas.map((res) => {
-                        const cantPasajeros = res.Pasajeros?.length || res.asientos_reservados || 1;
+                      {reservasVista.map((res) => {
+                        const cantPasajeros = pasajerosDeReserva(res);
                         const clienteNombre = res.Usuario
                           ? `${res.Usuario.nombre} ${res.Usuario.apellido}`
-                          : 'Cliente';
+                          : 'Cliente sin datos';
                         const cancelada = res.eliminado === 'si';
                         return (
                           <tr key={res.id}>
@@ -1448,6 +1595,11 @@ const DashboardPage = () => {
                                 {res.Viaje?.fechaViaje} · {formatTime(res.Viaje?.horarioSalida)} hs
                               </div>
                             </td>
+                            {isSuperAdmin && (
+                              <td>
+                                <div className="dashboard-table__title">{res.empresa?.nombre || res.Viaje?.MedioTransporte?.Empresa?.nombre || 'Sin empresa'}</div>
+                              </td>
+                            )}
                             <td>
                               <div className="dashboard-table__title">{clienteNombre}</div>
                               <div className="dashboard-table__text">{res.Usuario?.telefono || 'Sin teléfono'}</div>
@@ -1458,8 +1610,8 @@ const DashboardPage = () => {
                               </Badge>
                             </td>
                             <td>
-                              <Badge variant={cancelada ? 'error' : 'success'}>
-                                {cancelada ? 'Cancelada' : 'Confirmada'}
+                              <Badge variant={cancelada ? 'error' : res.pagado ? 'success' : 'warning'}>
+                                {cancelada ? 'Cancelada' : res.pagado ? 'Pagada' : 'Pago pendiente'}
                               </Badge>
                             </td>
                             <td>
@@ -1589,7 +1741,7 @@ const DashboardPage = () => {
                 <div className="stats-grid">
                   <StatCard icon={Users} label="Ocupación estimada" value={`${ocupacion}%`} variant="primary" />
                   <StatCard icon={DollarSign} label="Ingresos estimados" value={formatCurrency(totalIngresos)} />
-                  <StatCard icon={Bus} label="Viajes activos" value={viajes.length} variant="accent" />
+                  <StatCard icon={Bus} label="Viajes activos" value={viajesVista.length} variant="accent" />
                   <StatCard icon={BookmarkCheck} label="Reservas activas" value={reservasActivas.length} variant="success" />
                 </div>
                 <div className="chart-row">
@@ -1609,7 +1761,7 @@ const DashboardPage = () => {
                     />
                   </Card>
                   <Card className="dashboard-chart-card">
-                    <h3 className="dashboard-chart-card__title">Rutas más populares</h3>
+                    <h3 className="dashboard-chart-card__title">Destinos más elegidos (pasajeros por ruta)</h3>
                     <InteractiveChart
                       options={{
                         ...chartCommonOptions,
@@ -1625,6 +1777,41 @@ const DashboardPage = () => {
                     />
                   </Card>
                 </div>
+                {isSuperAdmin && (
+                  <Card className="table-card" padded={false} style={{ marginTop: 'var(--space-6)' }}>
+                    <div style={{ padding: 'var(--space-4)', borderBottom: '1px solid var(--border-color)' }}>
+                      <h3 style={{ margin: 0, fontSize: 'var(--font-size-base)', fontWeight: 600 }}>Ganancias por empresa</h3>
+                      <p className="dashboard-table__text" style={{ margin: '4px 0 0' }}>
+                        Ingresos estimados = precio × pasajeros de las reservas activas. Cobrado y comisión salen de los pagos aprobados.
+                      </p>
+                    </div>
+                    <DashboardTable
+                      headers={['Empresa', 'Viajes', 'Reservas', 'Pasajeros', 'Ingresos estimados', 'Cobrado', 'Tu comisión', 'Neto empresa']}
+                      caption="Ganancias por empresa"
+                    >
+                      {resumenPorEmpresa.length === 0 && (
+                        <tr><td colSpan={8}><div className="dashboard-table__text">No hay empresas para mostrar.</div></td></tr>
+                      )}
+                      {resumenPorEmpresa.map((f) => (
+                        <tr key={f.id}>
+                          <td>
+                            <button type="button" className="dashboard-link-btn" onClick={() => setEmpresaFiltro(String(f.id))} title="Ver solo esta empresa">
+                              {f.nombre}
+                            </button>
+                            {f.comisionPorcentaje != null && <div className="dashboard-table__text">Comisión {f.comisionPorcentaje}%</div>}
+                          </td>
+                          <td>{f.viajes}</td>
+                          <td>{f.reservas}</td>
+                          <td>{f.pasajeros}</td>
+                          <td><div className="dashboard-table__title">{formatCurrency(f.ingresosEstimados)}</div></td>
+                          <td>{formatCurrency(f.cobrado)}</td>
+                          <td><div className="dashboard-table__title" style={{ color: 'var(--color-success)' }}>{formatCurrency(f.comision)}</div></td>
+                          <td>{formatCurrency(f.neto)}</td>
+                        </tr>
+                      ))}
+                    </DashboardTable>
+                  </Card>
+                )}
               </div>
             )}
 
@@ -1730,38 +1917,61 @@ const DashboardPage = () => {
 
             {activeTab === 'usuarios' && isSuperAdmin && (
               <div className="animate-fade-in dashboard-tab">
+                <div className="dashboard-chips" role="group" aria-label="Filtrar por perfil">
+                  {PERFILES_FILTRO.map((p) => {
+                    const cantidad = p.id === ''
+                      ? allUsers.filter((u) => !filtraEmpresa || Number(empresaIdDeUsuario(u)) === empresaFiltroId).length
+                      : allUsers.filter((u) => Number(u.perfil_id) === p.id && (!filtraEmpresa || Number(empresaIdDeUsuario(u)) === empresaFiltroId)).length;
+                    return (
+                      <button
+                        key={p.label}
+                        type="button"
+                        className={`dashboard-view-mode-tab ${String(perfilFiltro) === String(p.id) ? 'dashboard-view-mode-tab--active' : ''}`}
+                        onClick={() => setPerfilFiltro(p.id)}
+                        aria-pressed={String(perfilFiltro) === String(p.id)}
+                      >
+                        <span>{p.label}</span>
+                        <span className="dashboard-view-mode-tab__count">{cantidad}</span>
+                      </button>
+                    );
+                  })}
+                </div>
                 <Card className="table-card" padded={false}>
-                  {allUsers.length === 0 ? (
+                  {usuariosVista.length === 0 ? (
                     <EmptyState
                       icon={Users}
-                      title="No hay usuarios registrados"
-                      description="No se encontraron usuarios en el sistema."
+                      title="No hay usuarios para mostrar"
+                      description="Probá con otro perfil o con otra empresa."
                     />
                   ) : (
-                    <DashboardTable headers={['Nombre', 'Usuario', 'Email', 'Perfil', 'Empresa']} caption="Usuarios del sistema">
-                      {allUsers.map((u) => (
-                        <tr key={u.id}>
-                          <td>
-                            <div className="dashboard-table__title">{u.nombre} {u.apellido}</div>
-                            <div className="dashboard-table__text">DNI {u.dni}</div>
-                          </td>
-                          <td>
-                            <div className="dashboard-table__title">{u.usuario}</div>
-                          </td>
-                          <td>
-                            <div className="dashboard-table__title">{u.email}</div>
-                            <div className="dashboard-table__text">{u.telefono || 'Sin teléfono'}</div>
-                          </td>
-                          <td>
-                            <Badge variant={getRoleBadgeVariant(u.perfil_id)}>
-                              {getRoleLabel(u.perfil_id)}
-                            </Badge>
-                          </td>
-                          <td>
-                            <div className="dashboard-table__text">{u.id_empresa ? `Empresa #${u.id_empresa}` : '-'}</div>
-                          </td>
-                        </tr>
-                      ))}
+                    <DashboardTable headers={['Nombre', 'Usuario', 'Contacto', 'Perfil', 'Empresa']} caption="Usuarios del sistema">
+                      {usuariosVista.map((u) => {
+                        const perfilId = Number(u.perfil_id);
+                        return (
+                          <tr key={u.id}>
+                            <td>
+                              <div className="dashboard-table__title">{u.nombre} {u.apellido}</div>
+                              <div className="dashboard-table__text">DNI {u.dni}</div>
+                            </td>
+                            <td>
+                              <div className="dashboard-table__title">{u.usuario}</div>
+                              {u.verificado === false && <div className="dashboard-table__text">Email sin verificar</div>}
+                            </td>
+                            <td>
+                              <div className="dashboard-table__title">{u.email}</div>
+                              <div className="dashboard-table__text">{u.telefono || 'Sin teléfono'}</div>
+                            </td>
+                            <td>
+                              <Badge variant={getRoleBadgeVariant(perfilId)}>{getRoleLabel(perfilId)}</Badge>
+                            </td>
+                            <td>
+                              <div className="dashboard-table__title">
+                                {u.empresa?.nombre || (u.id_empresa ? `Empresa #${u.id_empresa}` : '—')}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </DashboardTable>
                   )}
                 </Card>
@@ -1772,7 +1982,7 @@ const DashboardPage = () => {
               <div className="animate-fade-in dashboard-tab">
                 <div className="dashboard-tab__toolbar">
                   <div>
-                    <h2 className="dashboard-section-title">Comisiones y Mercado Pago</h2>
+                    <h2 className="dashboard-section-title">{filtraEmpresa ? `Ganancias de ${empresaFiltroNombre}` : 'Ganancias por empresa'}</h2>
                     <p className="dashboard-section-description">
                       Supervisión de recaudación, comisiones de plataforma para el Super Admin y vinculación Marketplace.
                     </p>
@@ -1787,58 +1997,42 @@ const DashboardPage = () => {
                   <StatCard
                     icon={DollarSign}
                     label="Facturación Total Pasajes"
-                    value={formatCurrency(metricasComisiones?.resumen?.totalRecaudado || 0)}
+                    value={formatCurrency(comisionesVista?.resumen?.totalRecaudado || 0)}
                     variant="primary"
                   />
                   <StatCard
                     icon={ShieldCheck}
                     label="Tus Ganancias (Comisiones)"
-                    value={formatCurrency(metricasComisiones?.resumen?.totalComisionesPlataforma || 0)}
+                    value={formatCurrency(comisionesVista?.resumen?.totalComisionesPlataforma || 0)}
                     variant="success"
                   />
                   <StatCard
                     icon={Truck}
                     label="Liquidación Neta Empresas"
-                    value={formatCurrency(metricasComisiones?.resumen?.totalNetoEmpresas || 0)}
+                    value={formatCurrency(comisionesVista?.resumen?.totalNetoEmpresas || 0)}
                     variant="accent"
                   />
                   <StatCard
                     icon={TrendingUp}
                     label="Comisión Promedio Plataforma"
-                    value={`${metricasComisiones?.resumen?.comisionPromedioPorcentaje || 10}%`}
+                    value={`${comisionesVista?.resumen?.comisionPromedioPorcentaje || 10}%`}
                     variant="default"
                   />
                 </div>
 
-                {/* Explicación del modelo Marketplace y Split */}
-                <Card style={{ marginBottom: 'var(--space-6)', borderLeft: '4px solid var(--color-primary)' }}>
-                  <div style={{ display: 'flex', gap: 'var(--space-4)', alignItems: 'flex-start' }}>
-                    <div style={{ padding: 'var(--space-2)', background: 'var(--color-primary-light, rgba(239, 68, 68, 0.1))', borderRadius: 'var(--radius-md)', color: 'var(--color-primary)' }}>
-                      <DollarSign size={24} />
-                    </div>
-                    <div>
-                      <h3 style={{ margin: '0 0 var(--space-2) 0', fontSize: 'var(--font-size-base)', fontWeight: 600 }}>
-                        ¿Cómo cobrás tus comisiones en esta plataforma?
-                      </h3>
-                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--font-size-sm)', lineHeight: 1.6 }}>
-                        • <b>Mercado Pago Marketplace Split:</b> Cuando una empresa vincula su cuenta de Mercado Pago, la plataforma divide el dinero en el mismo segundo en que el pasajero paga: la comisión pactada entra automáticamente a tu cuenta de Super Admin y el neto va a la cuenta de la empresa.<br />
-                        • <b>Eficiencia impositiva:</b> Vos sólo facturás tu comisión por servicio de intermediación tecnológica, sin retenciones sobre el pasaje completo.<br />
-                        • <b>Modo de contingencia / Demo:</b> Si la empresa aún no vinculó su cuenta o se usa la cuenta general, los cobros se registran contablemente en el sistema con el desglose exacto de comisiones para control o liquidación.
-                      </p>
-                    </div>
-                  </div>
-                </Card>
-
                 {/* Tabla de Empresas y sus comisiones */}
                 <Card className="table-card" padded={false} style={{ marginBottom: 'var(--space-6)' }}>
                   <div style={{ padding: 'var(--space-4)', borderBottom: '1px solid var(--border-color)' }}>
-                    <h3 style={{ margin: 0, fontSize: 'var(--font-size-base)', fontWeight: 600 }}>Comisión pactada por Empresa</h3>
+                    <h3 style={{ margin: 0, fontSize: 'var(--font-size-base)', fontWeight: 600 }}>Ganancias y comisión por empresa</h3>
                   </div>
                   <DashboardTable
                     headers={['Empresa', 'Ventas', 'Total Vendido', 'Tu Comisión ($)', '% Comisión', 'Mercado Pago', 'Acciones']}
                     caption="Comisiones por empresa"
                   >
-                    {(metricasComisiones?.empresas || []).map((emp) => (
+                    {(comisionesVista?.empresas || []).length === 0 && (
+                      <tr><td colSpan={7}><div className="dashboard-table__text">{loadingComisiones ? 'Cargando…' : 'Sin datos de empresas.'}</div></td></tr>
+                    )}
+                    {(comisionesVista?.empresas || []).map((emp) => (
                       <tr key={emp.empresaId}>
                         <td>
                           <div className="dashboard-table__title">{emp.nombre}</div>
@@ -1893,7 +2087,10 @@ const DashboardPage = () => {
                     headers={['ID Pago', 'Fecha', 'Viaje / Empresa', 'Total Cobrado', 'Tu Comisión', 'Neto Empresa']}
                     caption="Últimas transacciones"
                   >
-                    {(metricasComisiones?.ultimasTransacciones || []).map((tx) => (
+                    {(comisionesVista?.ultimasTransacciones || []).length === 0 && (
+                      <tr><td colSpan={6}><div className="dashboard-table__text">{loadingComisiones ? 'Cargando…' : 'Todavía no hay pagos aprobados.'}</div></td></tr>
+                    )}
+                    {(comisionesVista?.ultimasTransacciones || []).map((tx) => (
                       <tr key={tx.pagoId}>
                         <td>
                           <div className="dashboard-table__title">#PAGO-{tx.pagoId}</div>
@@ -1921,6 +2118,25 @@ const DashboardPage = () => {
                     ))}
                   </DashboardTable>
                 </Card>
+                {/* Explicación del modelo Marketplace y Split */}
+                <Card style={{ marginTop: 'var(--space-6)', borderLeft: '4px solid var(--color-primary)' }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-4)', alignItems: 'flex-start' }}>
+                    <div style={{ padding: 'var(--space-2)', background: 'var(--color-primary-light, rgba(239, 68, 68, 0.1))', borderRadius: 'var(--radius-md)', color: 'var(--color-primary)' }}>
+                      <DollarSign size={24} />
+                    </div>
+                    <div>
+                      <h3 style={{ margin: '0 0 var(--space-2) 0', fontSize: 'var(--font-size-base)', fontWeight: 600 }}>
+                        ¿Cómo cobrás tus comisiones en esta plataforma?
+                      </h3>
+                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 'var(--font-size-sm)', lineHeight: 1.6 }}>
+                        • <b>Mercado Pago Marketplace Split:</b> Cuando una empresa vincula su cuenta de Mercado Pago, la plataforma divide el dinero en el mismo segundo en que el pasajero paga: la comisión pactada entra automáticamente a tu cuenta de Super Admin y el neto va a la cuenta de la empresa.<br />
+                        • <b>Eficiencia impositiva:</b> Vos sólo facturás tu comisión por servicio de intermediación tecnológica, sin retenciones sobre el pasaje completo.<br />
+                        • <b>Modo de contingencia / Demo:</b> Si la empresa aún no vinculó su cuenta o se usa la cuenta general, los cobros se registran contablemente en el sistema con el desglose exacto de comisiones para control o liquidación.
+                      </p>
+                    </div>
+                  </div>
+                </Card>
+
               </div>
             )}
 

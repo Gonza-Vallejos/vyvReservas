@@ -20,7 +20,7 @@ reservaService.create = async (data) => { ultimaReserva = data; return { id: 999
 reservaService.delete = async () => true;
 reservaService.getByUsuario = async (id) => [{ usuarioConsultado: id }];
 reservaService.getReservasByEmpresa = async (id) => [{ empresaConsultada: id }];
-reservaService.getAll = async () => [{ todas: true }];
+reservaService.getAll = async (_p, filtro = {}) => (filtro.empresaId ? [{ adminFiltra: filtro.empresaId }] : [{ todas: true }]);
 usuarioService.getById = async (id) => ({ id: Number(id) });
 usuarioService.update = async () => true;
 empresaService.getById = async (id) => ({ id: Number(id) });
@@ -105,6 +105,17 @@ test("GET /api/v1/reservas filtra según quién pregunta", async () => {
   assert.deepEqual(empresa.json.data, [{ empresaConsultada: 1 }]);
   const admin = await api.request("GET", "/api/v1/reservas", { token: TOKENS.ADMIN });
   assert.deepEqual(admin.json.data, [{ todas: true }]);
+});
+test("admin puede filtrar los listados por empresa (?empresaId=)", async () => {
+  const admin = await api.request("GET", "/api/v1/reservas?empresaId=7", { token: TOKENS.ADMIN });
+  assert.deepEqual(admin.json.data, [{ adminFiltra: 7 }]);
+  // Para una empresa el filtro no cambia nada: siempre ve solo lo suyo.
+  const empresa = await api.request("GET", "/api/v1/reservas?empresaId=7", { token: TOKENS.EMPRESA_1 });
+  assert.deepEqual(empresa.json.data, [{ empresaConsultada: 1 }]);
+  for (const url of ["/api/v1/reservas?empresaId=abc", "/api/v1/viajes?empresaId=0", "/api/v1/usuarios?empresaId=-1"]) {
+    const res = await api.request("GET", url, { token: TOKENS.ADMIN });
+    assert.equal(res.status, 400, url);
+  }
 });
 
 test("la API vieja ya no existe (salvo el webhook de Mercado Pago)", async () => {

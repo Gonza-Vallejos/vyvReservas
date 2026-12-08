@@ -17,12 +17,18 @@ const pick = (obj, keys) =>
   Object.fromEntries(keys.filter((k) => obj[k] !== undefined).map((k) => [k, obj[k]]));
 
 class ViajesService {
-  async getAll(pagination = null) {
+  /** Listado para el admin, con la empresa de cada viaje. Con `empresaId` filtra por empresa. */
+  async getAll(pagination = null, { empresaId = null } = {}) {
     const list = await findMaybePaginated(Viajes, {
       where: { eliminado: "no" },
       order: [["fechaViaje", "DESC"], ["horarioSalida", "ASC"]],
       include: [
-        MedioTransporte,
+        {
+          model: MedioTransporte,
+          where: empresaId ? { empresa_id: empresaId } : undefined,
+          required: Boolean(empresaId),
+          include: [{ model: Empresa, attributes: ["id", "nombre"] }]
+        },
         {
           model: UsuarioEmpresa,
           include: [{ model: Usuario, attributes: ['id', 'nombre', 'apellido', 'email', 'telefono'] }]

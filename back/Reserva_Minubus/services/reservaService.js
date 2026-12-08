@@ -4,6 +4,34 @@ const { Op } = require("sequelize");
 const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError } = require("../utils/AppError");
 const emailService = require("./emailService");
 
+// Lo que necesita un listado de reservas para mostrarse: viaje (con unidad y empresa),
+// cliente, pasajeros activos y si está paga.
+const includeListadoReservas = () => [
+  {
+    model: Viajes,
+    attributes: ["id", "origenLocalidad", "destinoLocalidad", "fechaViaje", "horarioSalida", "precio", "medioTransporte_id"],
+    include: [{
+      model: MedioTransporte,
+      attributes: ["id", "nombre", "patente", "empresa_id"],
+      include: [{ model: Empresa, attributes: ["id", "nombre"] }]
+    }]
+  },
+  { model: Pasajeros, where: { eliminado: "no" }, required: false },
+  { model: Usuario, attributes: ["id", "nombre", "apellido", "email", "telefono", "dni"], required: false },
+  { model: Pago, attributes: ["id", "estado", "monto"], where: { eliminado: "no" }, required: false },
+  { model: Ventas, attributes: ["id"], required: false }
+];
+
+const conEstadoDePago = (reserva) => {
+  const { Pagos = [], Ventas: ventas = [], ...json } = reserva.get({ plain: true });
+  const empresa = json.Viaje?.MedioTransporte?.Empresa || null;
+  return {
+    ...json,
+    empresa,
+    pagado: Pagos.some((p) => p.estado === "aprobado") || ventas.length > 0,
+  };
+};
+
 class ReservaService {
   /**
    * Devuelve los números de asiento ya ocupados en un viaje.
@@ -25,12 +53,15 @@ class ReservaService {
     return pasajeros.map(p => p.numeroAsiento).sort((a, b) => a - b);
   }
 
-  async getAll(pagination = null) {
-    return await findMaybePaginated(Reserva, {
+  /** Listado para el admin. Con `empresaId` devuelve solo las de esa empresa. */
+  async getAll(pagination = null, { empresaId = null } = {}) {
+    if (empresaId) return this.getReservasByEmpresa(empresaId, pagination);
+    const result = await findMaybePaginated(Reserva, {
       where: { eliminado: "no" },
-      include: [Pasajeros],
+      include: includeListadoReservas(),
       order: [["fechaReserva", "DESC"]],
     }, pagination);
+    return mapResult(result, conEstadoDePago);
   }
 
   async getById(id) {
@@ -460,29 +491,15 @@ class ReservaService {
     const viajesIds = viajes.map(v => v.id);
     if (viajesIds.length === 0) return pagination ? { rows: [], count: 0 } : [];
 
-    return await findMaybePaginated(Reserva, {
+    const result = await findMaybePaginated(Reserva, {
       where: {
         viajes_id: viajesIds,
         eliminado: "no"
       },
-      include: [
-        {
-          model: Viajes,
-          include: [MedioTransporte]
-        },
-        {
-          model: Pasajeros,
-          where: { eliminado: "no" },
-          required: false
-        },
-        {
-          model: require("../models").Usuario,
-          attributes: ["id", "nombre", "apellido", "email", "telefono", "dni"],
-          required: false
-        }
-      ],
+      include: includeListadoReservas(),
       order: [["fechaReserva", "DESC"]]
     }, pagination);
+    return mapResult(result, conEstadoDePago);
   }
 }
 
