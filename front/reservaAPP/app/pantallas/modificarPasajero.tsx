@@ -57,7 +57,7 @@ export default function ModificarPasajero() {
     const cargarDatos = async () => {
       try {
         const datos = await obtenerPasajeroPorId(Number(id));
-        const pasajeroData = datos[0];
+        const pasajeroData = datos;
         setPasajero({
           nombre: pasajeroData.nombre ?? "",
           apellido: pasajeroData.apellido ?? "",
@@ -98,7 +98,7 @@ export default function ModificarPasajero() {
         params: { idReserva: idReserva, id: idViaje },
       });
     } catch (error: any) {
-      const errores = error?.response?.data?.errores;
+      const errores = error?.response?.data?.errors;
 
       if (Array.isArray(errores)) {
         const erroresMap: { [key: string]: string } = {};
@@ -110,12 +110,12 @@ export default function ModificarPasajero() {
       } else {
         Platform.OS === "web"
           ? alert(
-              "Error: " + error?.response?.data?.mensaje ||
+              "Error: " + error?.response?.data?.message ||
                 "No se pudo actualizar el pasajero"
             )
           : Alert.alert(
               "Error",
-              error?.response?.data?.mensaje ||
+              error?.response?.data?.message ||
                 "No se pudo actualizar el pasajero"
             );
       }

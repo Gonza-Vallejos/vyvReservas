@@ -64,7 +64,7 @@ const CrearTransporte = () => {
       }
       router.push({ pathname: "/(tabs)/listarTransportes" });
     } catch (error: any) {
-      const erroresBackend = error?.response?.data?.errores;
+      const erroresBackend = error?.response?.data?.errors;
 
       if (erroresBackend && Array.isArray(erroresBackend)) {
         const erroresFormateados: ErroresTransporte = {};
@@ -74,7 +74,7 @@ const CrearTransporte = () => {
         setErrores(erroresFormateados);
       } else {
         const mensajeError =
-          error?.response?.data?.error || "Error al crear el transporte.";
+          error?.response?.data?.message || "Error al crear el transporte.";
         mostrarAlerta("Error", mensajeError);
       }
     }

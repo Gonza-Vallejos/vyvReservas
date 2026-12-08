@@ -380,7 +380,7 @@ const SidebarItem = ({ icon: Icon, label, badgeCount, active, onClick }) => (
 const DashboardPage = () => {
   const { user, loading: authLoading, logout } = useAuth();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
 
   const tabFromUrl = searchParams.get('tab') || location.state?.tab;
@@ -392,6 +392,23 @@ const DashboardPage = () => {
       setActiveTab(tabParam);
     }
   }, [searchParams, location.state]);
+
+  // Resultado de vincular Mercado Pago: el backend vuelve con ?mp=vinculado|cancelado|error|estado-invalido.
+  useEffect(() => {
+    const mp = searchParams.get('mp');
+    if (!mp) return;
+    const mensajes = {
+      vinculado: ['success', '¡Cuenta de Mercado Pago vinculada!'],
+      cancelado: ['error', 'Se canceló la vinculación con Mercado Pago.'],
+      'estado-invalido': ['error', 'El enlace de vinculación venció. Volvé a intentarlo.'],
+      error: ['error', 'No se pudo vincular la cuenta de Mercado Pago.'],
+    };
+    const [tipo, texto] = mensajes[mp] || mensajes.error;
+    toast[tipo](texto);
+    const siguientes = new URLSearchParams(searchParams);
+    siguientes.delete('mp');
+    setSearchParams(siguientes, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [loading, setLoading] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -577,23 +594,13 @@ const DashboardPage = () => {
     if (!user) return;
     try {
       setLoading(true);
-      let empresaId = user.id_empresa ?? user.idEmpresa;
-      if (!empresaId) {
-        try {
-          const empRes = await empresaService.obtenerEmpresaDeUsuario(user.id);
-          empresaId = empRes.data?.data?.empresa_id || empRes.data?.empresa_id || empRes.data?.data?.empresaId || empRes.data?.empresaId;
-        } catch (e) {
-          console.warn('No se pudo obtener empresa por usuario:', e);
-        }
-      }
-      if (!empresaId && Number(user.perfil_id ?? user.perfilId) === PROFILES.EMPRESA) {
-        empresaId = user.id;
-      }
+      // La empresa del usuario viene en la sesión (empresa_id). Si no hay, no está asociado a ninguna.
+      const empresaId = user.empresa_id ?? null;
 
       const [vRes, tRes, cRes, eRes, rRes, empListRes, locRes, usersRes] = await Promise.allSettled([
         isSuperAdmin ? viajeService.listarTodas() : (empresaId ? viajeService.obtenerPorEmpresa(empresaId) : Promise.resolve({ data: { data: [] } })),
         isSuperAdmin ? transporteService.listarTodas() : (empresaId ? transporteService.obtenerPorEmpresa(empresaId) : Promise.resolve({ data: { data: [] } })),
-        isSuperAdmin ? usuarioService.obtenerChoferesAsociados() : (empresaId ? empresaService.obtenerUsuarios(empresaId) : Promise.resolve({ data: { data: [] } })),
+        isSuperAdmin ? usuarioService.listarTodos() : (empresaId ? empresaService.obtenerUsuarios(empresaId) : Promise.resolve({ data: { data: [] } })),
         isSuperAdmin ? Promise.resolve({ data: { data: null } }) : (empresaId ? empresaService.obtenerPorId(empresaId) : Promise.resolve({ data: { data: null } })),
         isSuperAdmin ? reservaService.listarTodas() : (empresaId ? reservaService.obtenerPorEmpresa(empresaId) : Promise.resolve({ data: { data: [] } })),
         isSuperAdmin ? empresaService.listarTodas() : Promise.resolve({ data: { data: [] } }),
@@ -624,10 +631,11 @@ const DashboardPage = () => {
       } else {
         try {
           const chRes = isSuperAdmin
-            ? await usuarioService.obtenerChoferesAsociados()
+            ? await usuarioService.listarTodos()
             : (empresaId ? await usuarioService.obtenerChoferesPorEmpresa(empresaId) : null);
           if (chRes) {
-            setChoferes(chRes.data?.data || chRes.data || []);
+            const lista = chRes.data?.data || [];
+            setChoferes(isSuperAdmin ? lista.filter((u) => getProfileId(u) === 4) : lista);
           }
         } catch (e) {
           console.warn('Error cargando choferes:', e);
@@ -2051,7 +2059,7 @@ const DashboardPage = () => {
                 setShowCompanyModal(false);
                 fetchData();
               } catch (error) {
-                const validationErrors = error.response?.data?.errores;
+                const validationErrors = error.response?.data?.errors;
                 toast.error(validationErrors?.[0]?.msg || error.response?.data?.message || 'No se pudo crear la empresa');
               }
             }}
@@ -2168,8 +2176,12 @@ const DashboardPage = () => {
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                const empId = user.id_empresa || user.idEmpresa || miEmpresa?.id || user.id;
-                await usuarioService.registrarEmpleado({ ...nuevoEmpleado, empresa_id: empId });
+                const empId = user.empresa_id || miEmpresa?.id;
+                if (!empId) {
+                  toast.error('Tu usuario no está asociado a ninguna empresa.');
+                  return;
+                }
+                await usuarioService.registrarEmpleado(empId, nuevoEmpleado);
                 toast.success('¡Empleado contratado y registrado!');
                 setShowEmployeeModal(false);
                 setNuevoEmpleado({
@@ -2391,10 +2403,11 @@ const DashboardPage = () => {
             onSubmit={async (e) => {
               e.preventDefault();
               try {
-                const empId = user.id_empresa || user.idEmpresa || miEmpresa?.id || user.id;
+                // Para el personal la empresa sale de la sesión en el backend; el admin la indica.
+                const empId = user.empresa_id || miEmpresa?.id;
                 await transporteService.crear({
                   ...nuevoVehiculo,
-                  empresa_id: parseInt(empId, 10),
+                  ...(empId ? { empresa_id: parseInt(empId, 10) } : {}),
                   cantLugares: parseInt(nuevoVehiculo.cantLugares, 10),
                 });
                 toast.success('¡Vehículo agregado a la flota!');

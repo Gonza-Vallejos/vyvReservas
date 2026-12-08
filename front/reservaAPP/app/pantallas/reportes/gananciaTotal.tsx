@@ -16,28 +16,6 @@ import ScreenContainer from "@/components/ui/ScreenContainer";
 import Card from "@/components/ui/Card";
 import { formatDate, formatTime, formatCurrency } from "@/utils/dateFormatter";
 
-export interface DetalleVenta {
-  id: number;
-  formaPago: string;
-  subTotal: number;
-  descuento: number;
-  precioFinal: number;
-}
-
-export interface Venta {
-  id: number;
-  fecha: string;
-  hora: string;
-  totalVentas: number;
-  DetalleVenta: DetalleVenta[];
-}
-
-export interface Reservas {
-  id: number;
-  usuarios_id: number;
-  Ventas: Venta[];
-}
-
 export interface MedioTransporte {
   id: number;
   nombre: string;
@@ -45,7 +23,7 @@ export interface MedioTransporte {
   cantLugares: number;
 }
 
-export interface ViajeConVentas {
+export interface ViajeConGanancia {
   id: number;
   origenLocalidad: string;
   destinoLocalidad: string;
@@ -53,12 +31,14 @@ export interface ViajeConVentas {
   horarioSalida: string;
   precio: number;
   MedioTransporte: MedioTransporte;
-  Reservas: Reservas[];
+  cantidadPagos: number;
+  totalRecaudado: number;
+  totalGanancia: number;
 }
 
 export interface RespuestaGananciaTotal {
   totalGanancia: number;
-  viajes: ViajeConVentas[];
+  viajes: ViajeConGanancia[];
 }
 
 export default function GananciaTotalScreen() {
@@ -240,28 +220,9 @@ export default function GananciaTotalScreen() {
               {item.MedioTransporte.patente})
             </Text>
 
-            {item.Reservas.map((reserva) => (
-              <View key={reserva.id} style={styles.reservaBox}>
-                <Text style={styles.label}>Reserva #{reserva.id}</Text>
-                {reserva.Ventas.map((venta) => (
-                  <View key={venta.id} style={styles.ventaBox}>
-                    <Text>Pasajes: {venta.totalVentas}</Text>
-                    <Text>
-                      Fecha: {formatDate(venta.fecha)} - Hora:{" "}
-                      {formatTime(venta.hora)}
-                    </Text>
-                    {venta.DetalleVenta.map((detalle) => (
-                      <View key={detalle.id} style={styles.detalleBox}>
-                        <Text>Forma de pago: {detalle.formaPago}</Text>
-                        <Text>
-                          Precio final: {formatCurrency(detalle.precioFinal)}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ))}
-              </View>
-            ))}
+            <Text style={styles.sub}>Pagos aprobados: {item.cantidadPagos}</Text>
+            <Text style={styles.sub}>Recaudado: {formatCurrency(item.totalRecaudado)}</Text>
+            <Text style={styles.sub}>Ganancia neta: {formatCurrency(item.totalGanancia)}</Text>
           </Card>
         ))
       )}
@@ -282,10 +243,6 @@ const styles = StyleSheet.create({
   },
   viajeTitulo: { fontSize: 18, fontWeight: "bold" },
   sub: { fontStyle: "italic", marginBottom: 6 },
-  reservaBox: { marginTop: 10, paddingLeft: 10 },
-  ventaBox: { marginTop: 6, paddingLeft: 10 },
-  detalleBox: { marginTop: 4, paddingLeft: 10 },
-  label: { fontWeight: "600", marginTop: 6 },
   empty: { color: "gray", marginTop: 20, textAlign: "center", fontSize: 16 },
   input: {
     borderWidth: 1,

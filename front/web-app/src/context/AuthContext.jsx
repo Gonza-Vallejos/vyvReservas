@@ -2,6 +2,13 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import { getProfileId } from '../constants/profiles';
 import { authService } from '../services/api';
 
+/**
+ * Sesión del usuario.
+ *
+ * La sesión vive en una cookie httpOnly que pone el backend en el login: el front no
+ * guarda el token en ningún lado. Al arrancar se pregunta a GET /auth/me quién es el
+ * usuario (401 = no hay sesión). Entre pestañas se sincroniza con un evento en storage.
+ */
 const AuthContext = createContext(null);
 const AUTH_SYNC_KEY = 'vyv_auth_sync';
 
@@ -10,6 +17,16 @@ const clearSessionStorage = () => {
     window.sessionStorage.clear();
   } catch {
     // Storage may be unavailable in restricted browser contexts.
+  }
+};
+
+// Versiones anteriores guardaban el JWT y el usuario en localStorage: se limpian.
+const borrarDatosViejos = () => {
+  try {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+  } catch {
+    // Ignore storage errors
   }
 };
 
@@ -25,70 +42,48 @@ const broadcastAuthChange = (action) => {
 export const normalizeUser = (userData) => {
   if (!userData) return null;
   const perfilId = Number(
-    userData.perfil_id ?? 
-    userData.perfilId ?? 
+    userData.perfil_id ??
+    userData.perfilId ??
     getProfileId(userData.perfil)
   );
-  const idEmpresa = userData.id_empresa ?? userData.idEmpresa ?? null;
+  // El backend manda `empresa_id`; se exponen los alias que usa el resto de la web.
+  const empresaId = userData.empresa_id ?? userData.id_empresa ?? userData.idEmpresa ?? null;
   return {
     ...userData,
     perfil_id: perfilId,
     perfilId: perfilId,
-    id_empresa: idEmpresa,
-    idEmpresa: idEmpresa,
+    empresa_id: empresaId,
+    id_empresa: empresaId,
+    idEmpresa: empresaId,
   };
 };
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(() => {
-    try {
-      const token = localStorage.getItem('token');
-      const storedUser = localStorage.getItem('user');
-      if (token && storedUser) {
-        return normalizeUser(JSON.parse(storedUser));
-      }
-    } catch (e) {
-      console.error('Error cargando usuario de localStorage:', e);
-    }
-    return null;
-  });
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const clearLocalSession = useCallback(() => {
-    try {
-      localStorage.removeItem('token');
-      localStorage.removeItem('user');
-    } catch {
-      // Ignore storage errors
-    }
+    borrarDatosViejos();
     setUser(null);
     clearSessionStorage();
   }, []);
 
+  /** Consulta al backend quién es el usuario de la cookie de sesión. */
   const refreshSession = useCallback(async () => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      setUser(null);
-      return null;
-    }
     try {
       const response = await authService.currentSession();
-      const sessionUser = response.data?.data?.usuario;
-      if (sessionUser) {
-        const normalized = normalizeUser(sessionUser);
-        try {
-          localStorage.setItem('user', JSON.stringify(normalized));
-        } catch {}
-        setUser(normalized);
-        return normalized;
-      }
-      return null;
-    } catch {
+      const normalized = normalizeUser(response.data?.data?.usuario);
+      setUser(normalized);
+      return normalized;
+    } catch (err) {
+      if (err.response?.status === 401) setUser(null);
       return null;
     }
   }, []);
 
   useEffect(() => {
+    borrarDatosViejos();
+
     const handleExpired = () => {
       clearLocalSession();
       broadcastAuthChange('logout');
@@ -110,32 +105,8 @@ export const AuthProvider = ({ children }) => {
 
     let active = true;
     const loadInitialSession = async () => {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        if (active) {
-          setUser(null);
-          setLoading(false);
-        }
-        return;
-      }
-
-      try {
-        const response = await authService.currentSession();
-        const serverUser = response.data?.data?.usuario;
-        if (active && serverUser) {
-          const normalized = normalizeUser(serverUser);
-          try {
-            localStorage.setItem('user', JSON.stringify(normalized));
-          } catch {}
-          setUser(normalized);
-        }
-      } catch (err) {
-        if (err.response?.status === 401) {
-          if (active) clearLocalSession();
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
+      await refreshSession();
+      if (active) setLoading(false);
     };
     loadInitialSession();
 
@@ -146,14 +117,9 @@ export const AuthProvider = ({ children }) => {
     };
   }, [clearLocalSession, refreshSession]);
 
-  const login = (userData, token) => {
-    const userToken = token || userData?.token || localStorage.getItem('token');
-    const normalized = normalizeUser(userData);
-    try {
-      if (userToken) localStorage.setItem('token', userToken);
-      if (normalized) localStorage.setItem('user', JSON.stringify(normalized));
-    } catch {}
-    setUser(normalized);
+  /** Se llama después de un login exitoso (la cookie ya quedó puesta por el backend). */
+  const login = (userData) => {
+    setUser(normalizeUser(userData));
     broadcastAuthChange('login');
   };
 
@@ -164,7 +130,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, loading }}>
+    <AuthContext.Provider value={{ user, login, logout, loading, refreshSession }}>
       {children}
     </AuthContext.Provider>
   );

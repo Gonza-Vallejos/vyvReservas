@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { authService } from '../services/api';
+import { authService, mensajeDeError } from '../services/api';
 import {
   User as UserIcon,
   Lock,
   Eye,
   EyeOff,
   ArrowRight,
+  Mail,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -22,6 +23,10 @@ const LoginPage = () => {
   const [errors, setErrors] = useState({});
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Cuenta sin verificar: se ofrece reenviar el email de verificación.
+  const [sinVerificar, setSinVerificar] = useState(false);
+  const [emailReenvio, setEmailReenvio] = useState('');
+  const [reenviando, setReenviando] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -50,13 +55,14 @@ const LoginPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validate()) return;
+    setSinVerificar(false);
 
     setLoading(true);
     try {
       const response = await authService.login(form.usuario, form.contrasenia);
       const { success, data } = response.data;
       if (success && data) {
-        login(data.usuario, data.token);
+        login(data.usuario);
         toast.success('¡Bienvenido!');
         const perfilId = Number(
           data.usuario?.perfil_id ?? 
@@ -78,9 +84,28 @@ const LoginPage = () => {
         toast.error(response.data.message || 'No pudimos iniciar sesión');
       }
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Usuario o contraseña incorrectos');
+      if (error.response?.data?.code === 'EMAIL_NOT_VERIFIED') setSinVerificar(true);
+      toast.error(mensajeDeError(error, 'Usuario o contraseña incorrectos'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleReenviar = async (e) => {
+    e.preventDefault();
+    if (!/^\S+@\S+\.\S+$/.test(emailReenvio.trim())) {
+      toast.error('Ingresá un email válido');
+      return;
+    }
+    setReenviando(true);
+    try {
+      const res = await authService.reenviarVerificacion(emailReenvio.trim());
+      toast.success(res.data?.message || 'Si la cuenta existe, te enviamos un nuevo enlace.');
+      setSinVerificar(false);
+    } catch (error) {
+      toast.error(mensajeDeError(error, 'No pudimos reenviar el email. Probá más tarde.'));
+    } finally {
+      setReenviando(false);
     }
   };
 
@@ -154,6 +179,28 @@ const LoginPage = () => {
             )}
           </Button>
         </form>
+
+        {sinVerificar && (
+          <form onSubmit={handleReenviar} className="auth-form" noValidate role="region" aria-label="Reenviar verificación">
+            <p className="auth-subtitle">
+              Tu cuenta todavía no está verificada. Revisá tu correo o pedí un nuevo enlace:
+            </p>
+            <InputField
+              id="emailReenvio"
+              name="emailReenvio"
+              label="Email de la cuenta"
+              type="email"
+              value={emailReenvio}
+              onChange={(e) => setEmailReenvio(e.target.value)}
+              placeholder="tu@email.com"
+              icon={Mail}
+              autoComplete="email"
+            />
+            <Button type="submit" variant="secondary" loading={reenviando}>
+              Reenviar email de verificación
+            </Button>
+          </form>
+        )}
 
         <div className="auth-divider" aria-hidden="true">
           <span>o</span>

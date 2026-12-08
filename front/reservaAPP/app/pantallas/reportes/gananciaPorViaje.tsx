@@ -24,11 +24,6 @@ export interface MedioTransporte {
   empresa_id: number;
 }
 
-export interface VentaResumen {
-  id: number;
-  totalVentas: number;
-}
-
 export interface ViajeResumen {
   id: number;
   origenLocalidad: string;
@@ -41,7 +36,8 @@ export interface ViajeResumen {
 
 export interface ResultadoGananciaViaje {
   viaje: ViajeResumen;
-  ventas: VentaResumen[];
+  cantidadPagos: number;
+  totalRecaudado: number;
   totalGanancia: number;
 }
 
@@ -227,20 +223,9 @@ export default function GananciasPorViajeScreen() {
               Ganancia: {formatCurrency(item.totalGanancia)}
             </Text>
 
-            <View style={styles.ventasBox}>
-              <Text style={styles.label}>Ventas:</Text>
-              {item.ventas.length === 0 ? (
-                <Text style={styles.textoSecundario}>
-                  No hay ventas registradas.
-                </Text>
-              ) : (
-                item.ventas.map((venta) => (
-                  <Text key={venta.id}>
-                    Venta #{venta.id} - Pasajes: {venta.totalVentas}
-                  </Text>
-                ))
-              )}
-            </View>
+            <Text style={styles.textoSecundario}>
+              Pagos aprobados: {item.cantidadPagos} · Recaudado: {formatCurrency(item.totalRecaudado)}
+            </Text>
           </Card>
         ))
       )}
@@ -260,7 +245,6 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   viajeTitulo: { fontSize: 18, fontWeight: "bold", marginBottom: 4 },
-  ventasBox: { marginTop: 10 },
   totalGanancia: { marginTop: 10, fontWeight: "bold", fontSize: 16 },
   label: { fontWeight: "600", marginTop: 6 },
   textoSecundario: { fontStyle: "italic", color: "#555" },

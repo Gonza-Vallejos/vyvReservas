@@ -172,7 +172,7 @@ const ViajesEmpresa = () => {
         : Alert.alert("Viaje eliminado correctamente");
     } catch (error: any) {
       const mensajeError =
-        error.response?.data?.error || "Error al eliminar el viaje.";
+        error.response?.data?.message || "Error al eliminar el viaje.";
       console.error("Error al eliminar viaje:", error);
       Platform.OS === "web"
         ? alert("Advertencia: " + mensajeError)

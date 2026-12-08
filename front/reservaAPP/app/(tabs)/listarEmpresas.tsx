@@ -61,14 +61,14 @@ export default function EmpresaScreen() {
             const localidadData = await obtenerLocalidadesId(
               empresa.localidad_id
             );
-            if (localidadData?.length > 0) {
-              localidad_nombre = localidadData[0].nombre;
+            if (localidadData) {
+              localidad_nombre = localidadData.nombre;
 
               const provinciaData = await obtenerProvinciasId(
-                localidadData[0].provincia_id
+                localidadData.provincia_id
               );
-              if (provinciaData?.length > 0) {
-                provincia_nombre = provinciaData[0].nombre;
+              if (provinciaData) {
+                provincia_nombre = provinciaData.nombre;
               }
             }
           } catch (e) {

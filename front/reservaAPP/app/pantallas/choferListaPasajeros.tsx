@@ -5,7 +5,6 @@ import {
   listarPasajeroPorViaje,
   eliminarPasajero,
 } from "../../services/reservaService";
-import { existeVentaPorPasajero } from "../../services/ventaService";
 import { useAuth } from "../../context/AuthContext";
 import { useAsyncData } from "@/hooks/useAsyncData";
 import ScreenContainer from "@/components/ui/ScreenContainer";
@@ -49,13 +48,8 @@ export default function ChoferListaPasajeros() {
 
   const fetchPasajeros = useCallback(async () => {
     const data = await listarPasajeroPorViaje(Number(id));
-    const pasajerosConVenta = await Promise.all(
-      data.map(async (p: Pasajero) => ({
-        ...p,
-        tieneVenta: await existeVentaPorPasajero(p.id),
-      }))
-    );
-    return pasajerosConVenta;
+    // El backend informa si la reserva de cada pasajero está pagada (pago aprobado o venta).
+    return data.map((p: any) => ({ ...p, tieneVenta: Boolean(p.pagado) }));
   }, [id]);
 
   const { data: pasajeros = [], loading, error, refetch } = useAsyncData<Pasajero[]>({

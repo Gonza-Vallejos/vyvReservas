@@ -98,7 +98,7 @@ const ListarTransportes = () => {
     } catch (error: any) {
       console.error("Error al eliminar transporte:", error.response?.data);
       const mensajeError =
-        error.response?.data?.error || "Error al eliminar el transporte.";
+        error.response?.data?.message || "Error al eliminar el transporte.";
 
       if (Platform.OS === "web") {
         alert("Atención!! " + mensajeError);

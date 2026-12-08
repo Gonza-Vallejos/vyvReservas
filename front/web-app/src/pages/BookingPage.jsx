@@ -310,9 +310,9 @@ const BookingPage = () => {
         state: { reservation: created, trip, passengers, selectedSeats },
       });
     } catch (error) {
-      const backendErrors = error.response?.data?.errores;
+      const backendErrors = error.response?.data?.errors;
       const errorCode = error.response?.data?.data?.code || error.response?.data?.code;
-      const message = error.response?.data?.mensaje || error.response?.data?.message || 'Error al procesar la reserva';
+      const message = error.response?.data?.message || 'Error al procesar la reserva';
 
       // Conflicto de concurrencia: el asiento fue tomado por otro usuario mientras se completaba la compra
       if (error.response?.status === 409 || errorCode === 'SEAT_ALREADY_TAKEN') {

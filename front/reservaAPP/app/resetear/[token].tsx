@@ -70,7 +70,7 @@ export default function ResetearContraseniaScreen() {
       setTimeout(() => router.replace("/login"), 2000);
     } catch (err: any) {
       const mensaje =
-        err.response?.data?.mensaje ||
+        err.response?.data?.message ||
         "Error al actualizar la contraseña. Asegurate de que el enlace sea válido.";
       setError(mensaje);
     }

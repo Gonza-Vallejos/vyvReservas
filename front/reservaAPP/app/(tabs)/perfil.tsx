@@ -152,9 +152,8 @@ export default function PerfilScreen() {
       setIsEditing(false);
     } catch (error: any) {
       const message =
-        error?.response?.data?.errores?.[0]?.msg ||
+        error?.response?.data?.errors?.[0]?.msg ||
         error?.response?.data?.message ||
-        error?.response?.data?.mensaje ||
         "No se pudieron guardar los cambios";
       if (Platform.OS === "web") {
         window.alert(message);

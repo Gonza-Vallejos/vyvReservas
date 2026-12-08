@@ -88,7 +88,7 @@ export default function PagoFallidoScreen() {
       }
     } catch (err: any) {
       const message =
-        err?.response?.data?.message || err?.response?.data?.mensaje || "Error al intentar novamente";
+        err?.response?.data?.message || "Error al intentar novamente";
       Alert.alert("Error", message);
     } finally {
       setChecking(false);

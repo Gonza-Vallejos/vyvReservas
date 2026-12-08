@@ -1,73 +1,22 @@
-import { apiClient } from "./apiClient";
+import { apiClient, datos, TODO } from "./apiClient";
 
-export const obtenerTransportePorEmpresa = async (id: number) => {
-  const response = await apiClient.get(
-    `/medioTransporte/obtenerTransportePorEmpresa/${id}`
-  );
-  return response.data;
-};
+export const obtenerTransportePorEmpresa = async (empresaId: number): Promise<any[]> =>
+  datos(await apiClient.get(`/empresas/${empresaId}/transportes`, TODO)) || [];
 
-export const eliminarTransporte = async (id: number) => {
-  const response = await apiClient.put(
-    `/medioTransporte/eliminarTransporte/${id}`,
-    {}
-  );
-  return response.data;
-};
+export const eliminarTransporte = async (id: number) => (await apiClient.delete(`/transportes/${id}`)).data;
 
-export const crearTransporte = async (transporteData: any) => {
-  try {
-    const response = await apiClient.post(
-      "/medioTransporte/crearTransporte",
-      transporteData
-    );
-    return response.data;
-  } catch (error: any) {
-    throw error;
-  }
-};
+/** La empresa se toma de la sesión (personal de empresa). */
+export const crearTransporte = async (transporteData: any) => (await apiClient.post("/transportes", transporteData)).data;
 
-export const editarTransporte = async (id: number, transporteData: any) => {
-  try {
-    const response = await apiClient.put(
-      `/medioTransporte/actualizarTransporte/${id}`,
-      transporteData
-    );
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al actualizar el transporte",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
+/** 409 CAPACITY_BELOW_OCCUPIED si la nueva capacidad queda por debajo de los asientos vendidos. */
+export const editarTransporte = async (id: number, transporteData: any) =>
+  (await apiClient.put(`/transportes/${id}`, transporteData)).data;
 
-export const obtenerTransporteId = async (id: number) => {
-  const response = await apiClient.get(
-    `/medioTransporte/obtenerTransporteId/${id}`
-  );
-  return response.data;
-};
+export const obtenerTransporteId = async (id: number) => datos(await apiClient.get(`/transportes/${id}`));
 
-export const obtenerViajesPorTransporte = async (id: number) => {
-  try {
-    const response = await apiClient.get(
-      `/medioTransporte/obtenerViajesPorTransporte/${id}`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw error;
-  }
-};
+export const obtenerViajesPorTransporte = async (id: number): Promise<any[]> =>
+  datos(await apiClient.get(`/transportes/${id}/viajes`)) || [];
 
-export const verificarTransporteSinReservas = async (id: any) => {
-  try {
-    const response = await apiClient.get(
-      `/medioTransporte/verificarTransporteSinReservas/${id}`
-    );
-    return response.data;
-  } catch (error: any) {
-    throw error;
-  }
-};
+/** { sinReservas: boolean } — si tiene reservas en viajes futuros. */
+export const verificarTransporteSinReservas = async (id: number | string) =>
+  datos<{ sinReservas: boolean }>(await apiClient.get(`/transportes/${id}/estado`));

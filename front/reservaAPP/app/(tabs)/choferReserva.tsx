@@ -53,7 +53,7 @@ const ChoferReserva = () => {
       try {
         setLoading(true);
         const data = await obtenerViajesPorChofer(userInfo?.id);
-        setViajes(data.viajes);
+        setViajes(data);
       } catch (error) {
         console.error("Error al obtener viajes:", error);
       } finally {

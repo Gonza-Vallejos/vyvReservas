@@ -1,105 +1,25 @@
-import { apiClient } from "./apiClient";
+import { apiClient, datos, TODO } from "./apiClient";
 
-export const obtenerEmpresaPorId = async (id: number) => {
-  const response = await apiClient.get(`/empresa/obtenerEmpresaId/${id}`);
-  return response.data;
+export const obtenerEmpresaPorId = async (id: number) => datos(await apiClient.get(`/empresas/${id}`));
+
+export const crearEmpresa = async (empresaData: any) => (await apiClient.post("/empresas", empresaData)).data;
+
+export const actualizarEmpresa = async (id: number, empresaData: any) =>
+  (await apiClient.patch(`/empresas/${id}`, empresaData)).data;
+
+export const obtenerEmpresas = async () => datos<any[]>(await apiClient.get("/empresas", TODO)) || [];
+
+export const asociarUsuarioEmpresa = async (usuarioId: number, empresaId: number) =>
+  (await apiClient.put(`/empresas/${empresaId}/usuarios/${usuarioId}`)).data;
+
+/** Id de la empresa a la que pertenece el usuario (o null). */
+export const obtenerUsuarioEmpresaAsociado = async (usuarioId: number): Promise<number | null> =>
+  datos<{ empresa_id: number | null }>(await apiClient.get(`/usuarios/${usuarioId}/empresa`))?.empresa_id ?? null;
+
+export const desasociarUsuarioEmpresa = async (usuarioId: number) => {
+  const empresaId = await obtenerUsuarioEmpresaAsociado(usuarioId);
+  if (!empresaId) return null;
+  return (await apiClient.delete(`/empresas/${empresaId}/usuarios/${usuarioId}`)).data;
 };
 
-export const crearEmpresa = async (empresaData: any) => {
-  try {
-    const response = await apiClient.post("/empresa/crearEmpresa/", empresaData);
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al crear la empresa",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
-
-export const actualizarEmpresa = async (id: number, empresaData: any) => {
-  try {
-    const response = await apiClient.put(
-      `/empresa/actualizarEmpresa/${id}`,
-      empresaData
-    );
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al actualizar la empresa",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
-
-export const obtenerEmpresas = async () => {
-  try {
-    const response = await apiClient.get("/empresa/obtenerEmpresa");
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al obtener las empresas",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
-
-export const asociarUsuarioEmpresa = async (id: number, empresaId: any) => {
-  try {
-    const response = await apiClient.post(
-      `/usuarioEmpresa/asociar/${id}/${empresaId}`,
-      {}
-    );
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al asociar a la empresa",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
-
-export const obtenerUsuarioEmpresaAsociado = async (id: number) => {
-  try {
-    const response = await apiClient.get(`/usuarioEmpresa/empresaUsuario/${id}`);
-    return response.data.empresa_id;
-  } catch (error: any) {
-    console.error(
-      "Error al al obtener  la empresa asociada",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
-
-export const desasociarUsuarioEmpresa = async (id: number) => {
-  try {
-    const response = await apiClient.delete(
-      `/usuarioEmpresa/desasociar/${id}`
-    );
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al desasociar a la empresa",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
-
-export const eliminarEmpresa = async (id: number) => {
-  try {
-    const response = await apiClient.put(`/empresa/eliminarEmpresa/${id}`, {});
-    return response.data;
-  } catch (error: any) {
-    console.error(
-      "Error al eliminar empresa:",
-      error.response?.data || error.message
-    );
-    throw error;
-  }
-};
+export const eliminarEmpresa = async (id: number) => (await apiClient.delete(`/empresas/${id}`)).data;

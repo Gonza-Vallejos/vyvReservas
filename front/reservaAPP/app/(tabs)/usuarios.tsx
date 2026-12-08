@@ -43,12 +43,12 @@ interface Empresa {
   nombre: string;
 }
 
+// Mismos ids que el backend. El perfil administrador no se asigna desde la app.
 const perfiles = [
-  { key: 1, label: "Administrador" },
-  { key: 2, label: "Empresa" },
+  { key: 2, label: "Cliente" },
   { key: 3, label: "Mostrador" },
   { key: 4, label: "Chofer" },
-  { key: 5, label: "Cliente" },
+  { key: 5, label: "Empresa" },
 ];
 
 export default function UsuariosScreen() {
@@ -201,7 +201,7 @@ const ultimaEmpresaSeleccionada = useRef<{ [key: number]: number | null }>({});
       setEmpresaAsociadaMap((prev) => ({ ...prev, [usuarioId]: empresaId }));
     } catch (error: any) {
       const mensajeError =
-        error.response?.data?.mensaje || "Error al asociar empresa";
+        error.response?.data?.message || "Error al asociar empresa";
       setErroresAsociacion((prev) => ({ ...prev, [usuarioId]: mensajeError }));
       console.error("Error al asociar empresa:", mensajeError);
     }
