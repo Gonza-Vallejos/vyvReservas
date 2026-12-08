@@ -32,6 +32,7 @@ const E = [
   ["get", "/usuarios/{id}", "Ver usuario (propio; admin; dueño/mostrador sobre su personal)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Usuarios", params: [idParam()] }],
   ["patch", "/usuarios/{id}", "Actualizar datos (también PUT)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Usuarios", params: [idParam()], body: "UsuarioUpdate" }],
   ["delete", "/usuarios/{id}", "Dar de baja (admin; dueño sobre sus empleados)", ["admin", "empresa"], { tag: "Usuarios", params: [idParam()] }],
+  ["put", "/usuarios/{id}/perfil", "Cambiar perfil (admin: cliente/mostrador/chofer/empresa; dueño: chofer ⇄ mostrador de su personal)", ["admin", "empresa"], { tag: "Usuarios", params: [idParam()], body: "CambioPerfil" }],
   ["put", "/usuarios/{id}/contrasenia", "Cambiar contraseña propia", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Usuarios", params: [idParam()], body: "CambioContrasenia" }],
   ["get", "/usuarios/{id}/empresa", "Empresa a la que pertenece el usuario", ["admin", "empresa", "mostrador"], { tag: "Usuarios", params: [idParam()] }],
   ["get", "/usuarios/{id}/viajes", "Viajes asignados a un chofer", ["admin", "empresa", "mostrador", "chofer"], { tag: "Usuarios", params: [idParam("id", "ID de usuario del chofer")] }],
@@ -56,6 +57,9 @@ const E = [
   ["get", "/empresas/{id}/reportes/ganancia-total", "Recaudado, comisión y neto (pagos aprobados)", ["admin", "empresa", "mostrador"], { tag: "Reportes", params: [idParam()] }],
   ["get", "/empresas/{id}/reportes/ganancia-por-viaje", "Neto por viaje", ["admin", "empresa", "mostrador"], { tag: "Reportes", params: [idParam()] }],
   ["get", "/empresas/{id}/reportes/reservas-sin-pago", "Reservas de viajes pasados sin pago", ["admin", "empresa", "mostrador"], { tag: "Reportes", params: [idParam()] }],
+  ["get", "/empresas/{id}/reportes/viajes-mas-reservados", "Viajes con más reservas y pasajeros", ["admin", "empresa", "mostrador"], { tag: "Reportes", params: [idParam()] }],
+  ["get", "/empresas/{id}/reportes/viajes-por-transporte", "Transportes con sus viajes", ["admin", "empresa", "mostrador"], { tag: "Reportes", params: [idParam()] }],
+  ["get", "/empresas/{id}/reportes/pasajeros", "Pasajeros de la empresa con su viaje", ["admin", "empresa", "mostrador"], { tag: "Reportes", params: [idParam()] }],
   ["get", "/empresas/{empresaId}/mercado-pago/oauth-url", "URL para vincular Mercado Pago (OAuth)", ["admin", "empresa"], { tag: "Mercado Pago", params: [idParam("empresaId")] }],
   ["put", "/empresas/{empresaId}/mercado-pago", "Vincular Mercado Pago (code OAuth o access token)", ["admin", "empresa"], { tag: "Mercado Pago", params: [idParam("empresaId")], body: "VincularMP" }],
   ["delete", "/empresas/{empresaId}/mercado-pago", "Desvincular Mercado Pago", ["admin", "empresa"], { tag: "Mercado Pago", params: [idParam("empresaId")] }],
@@ -78,6 +82,7 @@ const E = [
   ["delete", "/viajes/{id}", "Dar de baja viaje (falla si tiene reservas o ya ocurrió)", ["empresa", "mostrador"], { tag: "Viajes", params: [idParam()] }],
   ["get", "/viajes/{id}/asientos", "Mapa de asientos (datos de pasajeros solo para la empresa del viaje)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Viajes", params: [idParam()] }],
   ["get", "/viajes/{id}/pasajeros", "Pasajeros del viaje", ["admin", "empresa", "mostrador", "chofer"], { tag: "Viajes", params: [idParam()] }],
+  ["get", "/viajes/{id}/reservas", "Reservas del viaje con pasajeros y cliente", ["admin", "empresa", "mostrador"], { tag: "Viajes", params: [idParam()] }],
 
   // Reservas
   ["get", "/reservas", "Listar reservas (admin: todas; empresa/mostrador: de su empresa; cliente: propias)", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", list: true }],
@@ -103,6 +108,7 @@ const E = [
   // Pagos
   ["post", "/pagos/webhook", "Webhook de Mercado Pago (valida x-signature)", null, { tag: "Pagos" }],
   ["get", "/pagos/metricas", "Métricas de comisiones de la plataforma", ["admin"], { tag: "Pagos" }],
+  ["get", "/pagos/oauth/callback", "Retorno del OAuth de Mercado Pago (redirige a la web con ?mp=vinculado|cancelado|error|estado-invalido)", null, { tag: "Mercado Pago", query: ["code", "state"] }],
 
   // Ubicaciones
   ["get", "/ubicaciones/provincias", "Provincias", null, { tag: "Ubicaciones" }],
@@ -164,6 +170,7 @@ const schemas = {
     properties: { nombre: str(), direccion: str(), cuit: str({ pattern: "^\\d{1,11}$" }), telefono: str(), email: str({ format: "email" }), localidadId: int() },
   },
   EmpresaUpdate: { type: "object", properties: { nombre: str(), direccion: str(), telefono: str(), email: str({ format: "email" }) } },
+  CambioPerfil: { type: "object", required: ["perfilId"], properties: { perfilId: { type: "integer", enum: [2, 3, 4, 5], description: "2 cliente · 3 mostrador · 4 chofer · 5 empresa" } } },
   AsignarDueno: { type: "object", required: ["usuarioId"], properties: { usuarioId: int() } },
   Comision: { type: "object", required: ["comisionPorcentaje"], properties: { comisionPorcentaje: { type: "number", minimum: 0, maximum: 100 } } },
   VincularMP: {
@@ -198,18 +205,15 @@ const schemas = {
   },
   Venta: {
     type: "object",
-    required: ["reserva_id", "totalVentas"],
+    description: "Pasajes, subtotal, fecha y hora los calcula el servidor. 409 si la reserva ya tiene venta o pago aprobado.",
+    required: ["reservaId", "formaPago"],
     properties: {
-      reserva_id: { type: "integer", minimum: 1 },
-      totalVentas: { type: "integer", minimum: 1, maximum: 100 },
-      fecha: { type: "string", format: "date" },
-      hora: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$", example: "14:30" },
-      detalle: {
-        type: "object",
-        properties: { descuento: { type: "number", minimum: 0 }, formaPago: { type: "string", maxLength: 50 } },
-      },
+      reservaId: { type: "integer", minimum: 1 },
+      formaPago: { type: "string", maxLength: 50, example: "efectivo" },
+      descuento: { type: "number", minimum: 0 },
     },
   },
+
   Reserva: {
     type: "object",
     required: ["viajesId", "personas"],

@@ -246,10 +246,6 @@ class ViajesService {
     });
   }
 
-  async hasReservations(id) {
-    const reserva = await Reserva.findOne({ where: { viajes_id: id } });
-    return !!reserva;
-  }
 
   /**
    * Devuelve el mapa de asientos de un viaje: total, ocupados, libres y detalle por número.

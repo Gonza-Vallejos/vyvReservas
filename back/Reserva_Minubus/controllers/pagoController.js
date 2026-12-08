@@ -29,7 +29,6 @@ const firmaWebhookValida = (req) => {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 };
 
-
 exports.crearPreferencia = async (req, res) => {
   try {
     const { reserva_id } = req.body;
@@ -111,32 +110,6 @@ exports.obtenerEstadoPago = async (req, res) => {
   }
 };
 
-exports.reintentarPago = async (req, res) => {
-  try {
-    const origin = req.get("origin") || req.get("referer");
-    let frontendUrl = process.env.FRONTEND_URL;
-    if (!frontendUrl && origin) {
-      try {
-        frontendUrl = new URL(origin).origin;
-      } catch (_) {}
-    }
-    if (!frontendUrl) frontendUrl = "http://localhost:5173";
-
-    const apiBaseUrl = `${req.protocol}://${req.get("host")}`;
-    const resultado = await pagoService.reintentarPago(req.params.reservaId, apiBaseUrl, frontendUrl);
-    sendSuccess(res, resultado, "Nueva preferencia de pago creada", 201);
-  } catch (error) {
-    console.error("Error al reintentar pago:", error);
-    const messages = {
-      MP_NOT_CONFIGURED: "Mercado Pago no está configurado",
-      RESERVA_NO_ENCONTRADA: "Reserva no encontrada",
-      PAGO_YA_APROBADO: "La reserva ya tiene un pago aprobado",
-      VIAJE_NO_ENCONTRADO: "Viaje no encontrado"
-    };
-    sendError(res, messages[error.message] || error.message || "Error al reintentar el pago", error.status || error.statusCode || 400, error);
-  }
-};
-
 /**
  * Obtener métricas globales de comisiones y recaudación para el Super Admin
  */
@@ -211,5 +184,27 @@ exports.desvincularMercadoPago = async (req, res) => {
   } catch (error) {
     console.error("Error desvinculando Mercado Pago:", error);
     sendError(res, error.message || "Error al desvincular cuenta", error.status || error.statusCode || 500, error);
+  }
+};
+
+/**
+ * GET /pagos/oauth/callback — Mercado Pago redirige acá el navegador del dueño de la
+ * empresa después de autorizar. El `state` viene firmado (ver pagoService), así que
+ * identifica a la empresa sin necesitar sesión. Termina redirigiendo a la web.
+ */
+exports.oauthCallback = async (req, res) => {
+  const web = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
+  const volver = (resultado) => res.redirect(302, `${web}/dashboard?mp=${resultado}`);
+
+  const empresaId = pagoService.verificarEstadoOAuth(req.query.state);
+  if (!empresaId) return volver("estado-invalido");
+  if (req.query.error || typeof req.query.code !== "string" || !req.query.code) return volver("cancelado");
+
+  try {
+    await pagoService.vincularCuentaEmpresa(empresaId, req.query.code);
+    return volver("vinculado");
+  } catch (error) {
+    console.error("Error en callback OAuth de Mercado Pago:", error.message);
+    return volver("error");
   }
 };

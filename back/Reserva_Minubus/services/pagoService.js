@@ -2,6 +2,31 @@ const { MercadoPagoConfig, Preference } = require("mercadopago");
 const { Reserva, Pasajeros, Viajes, Pago, WebhookEvent, MedioTransporte, Empresa, Usuario } = require("../models");
 const { NotFoundError, ConflictError, ExternalServiceError, AppError } = require("../utils/AppError");
 const emailService = require("./emailService");
+const crypto = require("crypto");
+
+/**
+ * `state` del OAuth de Mercado Pago: empresaId + vencimiento firmados con HMAC.
+ * Sin firma, cualquiera podría completar el callback con el id de otra empresa y
+ * vincularle SU cuenta de Mercado Pago (los cobros irían a esa cuenta).
+ */
+const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
+const firmar = (texto) => crypto.createHmac("sha256", process.env.JWT_SECRET).update(`mp-oauth:${texto}`).digest("hex");
+const firmarEstadoOAuth = (empresaId, ahora = Date.now()) => {
+  const payload = `${Number(empresaId)}.${ahora + OAUTH_STATE_TTL_MS}`;
+  return `${payload}.${firmar(payload)}`;
+};
+const verificarEstadoOAuth = (state, ahora = Date.now()) => {
+  const m = /^(\d+)\.(\d+)\.([a-f0-9]{64})$/.exec(String(state || ""));
+  if (!m) return null;
+  const [, empresaId, vence, firma] = m;
+  const esperada = Buffer.from(firmar(`${empresaId}.${vence}`), "hex");
+  const recibida = Buffer.from(firma, "hex");
+  if (!crypto.timingSafeEqual(esperada, recibida) || Number(vence) < ahora) return null;
+  return Number(empresaId);
+};
+const defaultOAuthRedirectUri = () =>
+  process.env.MERCADO_PAGO_REDIRECT_URI ||
+  `${(process.env.BASE_URL || "http://localhost:3000").replace(/\/+$/, "")}/api/v1/pagos/oauth/callback`;
 
 const getClient = () => {
   const mpAccessToken = process.env.MERCADO_PAGO_ACCESS_TOKEN;
@@ -262,7 +287,7 @@ class PagoService {
         auto_return: "approved",
         // En Marketplace el pago vive en la cuenta de la empresa: el webhook necesita
         // saber con qué token consultarlo.
-        notification_url: `${(process.env.BASE_URL || apiBaseUrl).replace(/\/+$/, '')}/api/pagos/webhook${isMarketplaceSplit ? `?empresa_id=${empresaId}` : ''}`
+        notification_url: `${(process.env.BASE_URL || apiBaseUrl).replace(/\/+$/, '')}/api/v1/pagos/webhook${isMarketplaceSplit ? `?empresa_id=${empresaId}` : ''}`
       };
 
       // Si la empresa tiene vinculada su cuenta (Marketplace Split),
@@ -472,11 +497,6 @@ class PagoService {
     };
   }
 
-  async reintentarPago(reservaId, apiBaseUrl, frontendUrl = null) {
-    const estado = await this.obtenerEstadoPago(reservaId);
-    if (estado.pagado) throw new ConflictError('La reserva ya tiene un pago aprobado');
-    return await this.crearPreferencia(reservaId, apiBaseUrl, frontendUrl);
-  }
 
   /**
    * Obtiene las métricas globales de comisiones y facturación para el Super Admin
@@ -601,7 +621,7 @@ class PagoService {
    */
   generarUrlOAuth(empresaId, redirectUri = null) {
     const clientId = process.env.MERCADO_PAGO_CLIENT_ID;
-    const effectiveRedirectUri = redirectUri || process.env.MERCADO_PAGO_REDIRECT_URI || `${process.env.BASE_URL || 'http://localhost:3000'}/api/pagos/oauth/callback`;
+    const effectiveRedirectUri = redirectUri || defaultOAuthRedirectUri();
     
     if (!clientId) {
       return {
@@ -611,7 +631,7 @@ class PagoService {
       };
     }
 
-    const authUrl = `https://auth.mercadopago.com.ar/authorization?client_id=${clientId}&response_type=code&platform_id=mp&state=${empresaId}&redirect_uri=${encodeURIComponent(effectiveRedirectUri)}`;
+    const authUrl = `https://auth.mercadopago.com.ar/authorization?client_id=${clientId}&response_type=code&platform_id=mp&state=${encodeURIComponent(firmarEstadoOAuth(empresaId))}&redirect_uri=${encodeURIComponent(effectiveRedirectUri)}`;
     return {
       configured: true,
       url: authUrl,
@@ -630,7 +650,7 @@ class PagoService {
       throw new AppError("Variables MERCADO_PAGO_CLIENT_ID y MERCADO_PAGO_CLIENT_SECRET no configuradas", 500, "MP_CONFIG_MISSING");
     }
 
-    const effectiveRedirectUri = redirectUri || process.env.MERCADO_PAGO_REDIRECT_URI || `${process.env.BASE_URL || 'http://localhost:3000'}/api/pagos/oauth/callback`;
+    const effectiveRedirectUri = redirectUri || defaultOAuthRedirectUri();
 
     const response = await fetch("https://api.mercadopago.com/oauth/token", {
       method: "POST",
@@ -700,5 +720,8 @@ class PagoService {
   }
 }
 
-module.exports = new PagoService();
+const pagoService = new PagoService();
+pagoService.firmarEstadoOAuth = firmarEstadoOAuth;
+pagoService.verificarEstadoOAuth = verificarEstadoOAuth;
+module.exports = pagoService;
 module.exports.mockPaymentsEnabled = mockPaymentsEnabled;

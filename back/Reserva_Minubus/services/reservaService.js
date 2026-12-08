@@ -1,5 +1,5 @@
 const { findMaybePaginated, mapResult } = require("../utils/pagination");
-const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Usuario, Empresa, sequelize } = require("../models");
+const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Ventas, Usuario, Empresa, sequelize } = require("../models");
 const { Op } = require("sequelize");
 const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError } = require("../utils/AppError");
 const emailService = require("./emailService");
@@ -416,12 +416,36 @@ class ReservaService {
     return await Pasajeros.findAll({ where: { reserva_id: reservaId, eliminado: "no" } });
   }
 
-  async getPasajerosByViaje(viajeId) {
+  /**
+   * Reservas activas de un viaje con sus pasajeros activos. `pagado` indica si la reserva
+   * tiene un pago aprobado (Mercado Pago) o una venta registrada en mostrador.
+   */
+  async getReservasConEstadoDePago(viajeId, { conCliente = false } = {}) {
     const reservas = await Reserva.findAll({
       where: { viajes_id: viajeId, eliminado: "no" },
-      include: [{ model: Pasajeros, where: { eliminado: "no" } }]
+      include: [
+        { model: Pasajeros, required: false, where: { eliminado: "no" } },
+        { model: Pago, required: false, where: { estado: "aprobado", eliminado: "no" }, attributes: ["id"] },
+        { model: Ventas, required: false, attributes: ["id"] },
+        ...(conCliente ? [{ model: Usuario, attributes: ["id", "nombre", "apellido", "email", "telefono"] }] : []),
+      ],
+      order: [["id", "ASC"]],
     });
-    return reservas.flatMap(r => r.Pasajeros || []);
+    return reservas.map((r) => {
+      const { Pagos = [], Ventas: ventas = [], ...reserva } = r.get({ plain: true });
+      return { ...reserva, pagado: Pagos.length > 0 || ventas.length > 0 };
+    });
+  }
+
+  /** Pasajeros activos de un viaje, cada uno con `pagado` (el de su reserva). */
+  async getPasajerosByViaje(viajeId) {
+    const reservas = await this.getReservasConEstadoDePago(viajeId);
+    return reservas.flatMap((r) => (r.Pasajeros || []).map((p) => ({ ...p, pagado: r.pagado })));
+  }
+
+  /** Reservas activas de un viaje con pasajeros, cliente y `pagado`. */
+  async getReservasByViaje(viajeId) {
+    return this.getReservasConEstadoDePago(viajeId, { conCliente: true });
   }
 
   async getReservasByEmpresa(empresaId, pagination = null) {

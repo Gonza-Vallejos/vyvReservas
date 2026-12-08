@@ -110,7 +110,7 @@ class AuthService {
       title: "¡Gracias por registrarte!",
       intro: "Hacé clic en el botón para verificar tu cuenta.",
       buttonText: "Verificar cuenta",
-      link: `${apiBaseUrl()}/api/auth/verificar/${token}`,
+      link: `${apiBaseUrl()}/api/v1/auth/verificar/${token}`,
     });
   }
 
@@ -143,7 +143,7 @@ class AuthService {
       title: "Restablecer contraseña",
       intro: "Recibimos un pedido para cambiar tu contraseña. El enlace vence en 1 hora.",
       buttonText: "Restablecer contraseña",
-      link: `${apiBaseUrl()}/api/auth/abrir-app/${token}`,
+      link: `${apiBaseUrl()}/api/v1/auth/abrir-app/${token}`,
     });
   }
 

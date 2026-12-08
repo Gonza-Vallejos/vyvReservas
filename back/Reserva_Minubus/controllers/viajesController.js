@@ -124,15 +124,6 @@ exports.obtenerViajesPorChofer = async (req, res) => {
   }
 };
 
-exports.existeReservaParaViaje = async (req, res) => {
-  try {
-    const existe = await viajesService.hasReservations(req.params.id);
-    sendSuccess(res, { existe });
-  } catch (error) {
-    sendError(res, "Error al verificar reserva", 500, error);
-  }
-};
-
 exports.obtenerAsientosOcupados = async (req, res) => {
   try {
     // Los datos de los pasajeros solo se muestran al admin o al personal de la empresa del viaje.

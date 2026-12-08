@@ -75,12 +75,21 @@ const vincularMercadoPago = [
 
 const crearVenta = [
   idBody("reserva_id", "El ID de la reserva"),
-  body("totalVentas").isInt({ min: 1, max: 100 }).withMessage("totalVentas debe ser un entero entre 1 y 100.").toInt(),
-  body("fecha").optional().isISO8601().withMessage("La fecha no es válida.").toDate(),
-  body("hora").optional().matches(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/).withMessage("La hora debe ser HH:mm."),
-  body("detalle").optional().isObject().withMessage("El detalle debe ser un objeto."),
-  body("detalle.descuento").optional().isFloat({ min: 0 }).withMessage("El descuento debe ser un número positivo.").toFloat(),
-  body("detalle.formaPago").optional().isString().trim().isLength({ max: 50 }),
+  body("formaPago")
+    .isString().withMessage("La forma de pago es requerida.")
+    .bail()
+    .trim()
+    .isLength({ min: 1, max: 50 }).withMessage("La forma de pago debe tener entre 1 y 50 caracteres."),
+  body("descuento").optional({ values: "null" }).isFloat({ min: 0 }).withMessage("El descuento debe ser un número positivo.").toFloat(),
+  handleValidation,
+];
+
+const cambioPerfil = [
+  body("perfil_id")
+    .exists({ values: "null" }).withMessage("El perfil es requerido.")
+    .bail()
+    .isInt({ min: 2, max: 5 }).withMessage("El perfil debe ser 2 (cliente), 3 (mostrador), 4 (chofer) o 5 (empresa).")
+    .toInt(),
   handleValidation,
 ];
 
@@ -112,6 +121,7 @@ module.exports = {
   comisionEmpresa,
   vincularMercadoPago,
   crearVenta,
+  cambioPerfil,
   empresaDelToken,
   normalizarPasajeros,
 };

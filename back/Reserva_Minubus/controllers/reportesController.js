@@ -36,3 +36,15 @@ exports.obtenerUsuariosConReservasSinVenta = async (req, res) => {
     sendError(res, "Error al obtener reservas sin venta", 500, error);
   }
 };
+
+const reporte = (fn, mensaje) => async (req, res) => {
+  try {
+    sendSuccess(res, await reportesService[fn](req.params.id));
+  } catch (error) {
+    sendError(res, mensaje, 500, error);
+  }
+};
+
+exports.obtenerViajesMasReservados = reporte("getViajesMasReservados", "Error al obtener viajes más reservados");
+exports.obtenerViajesPorTransporte = reporte("getViajesPorTransporte", "Error al obtener viajes por transporte");
+exports.obtenerPasajerosPorEmpresa = reporte("getPasajeros", "Error al obtener pasajeros de la empresa");

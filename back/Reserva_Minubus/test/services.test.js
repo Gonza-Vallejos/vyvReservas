@@ -122,3 +122,48 @@ test("Usuario y Empresa no exponen secretos por defecto", () => {
   assert.ok(e.attributes.exclude.includes("mp_access_token"));
   assert.ok(e.attributes.exclude.includes("mp_refresh_token"));
 });
+
+test("pasajeros y reservas de un viaje informan si están pagados", async () => {
+  const reservaService = require("../services/reservaService");
+  const pasajeros = await reservaService.getPasajerosByViaje(200);
+  assert.deepEqual(pasajeros, [{ id: 400, nombre: "Ana", pagado: true }]);
+  const [reserva] = await reservaService.getReservasByViaje(201);
+  assert.equal(reserva.pagado, false);
+  assert.equal(reserva.Pagos, undefined);
+});
+
+test("venta en mostrador: el servidor calcula todo y no se cobra dos veces", async () => {
+  const ventasService = require("../services/ventasService");
+  const orig = {
+    tx: db.sequelize.transaction, vf: db.Ventas.findOne, pf: db.Pago.findOne, vk: db.Viajes.findByPk,
+    pc: db.Pasajeros.count, vc: db.Ventas.create, dc: db.DetalleVenta.create, vp: db.Ventas.findByPk,
+  };
+  const creadas = {};
+  db.sequelize.transaction = async (fn) => fn({ LOCK: { UPDATE: "UPDATE" } });
+  db.Viajes.findByPk = async () => ({ id: 200, precio: 1500.5 });
+  db.Pasajeros.count = async () => 2;
+  db.Ventas.create = async (v) => (creadas.venta = { id: 9, ...v });
+  db.DetalleVenta.create = async (d) => (creadas.detalle = d);
+  db.Ventas.findByPk = async () => creadas.venta;
+  try {
+    db.Ventas.findOne = async () => ({ id: 1 });
+    db.Pago.findOne = async () => null;
+    await assert.rejects(ventasService.create({ reserva_id: 300, formaPago: "efectivo" }), { code: "VENTA_YA_REGISTRADA" });
+
+    db.Ventas.findOne = async () => null;
+    db.Pago.findOne = async () => ({ id: 5 });
+    await assert.rejects(ventasService.create({ reserva_id: 300, formaPago: "efectivo" }), { code: "PAGO_YA_APROBADO" });
+
+    db.Pago.findOne = async () => null;
+    await ventasService.create({ reserva_id: 300, formaPago: "efectivo", descuento: 99999, totalVentas: 50 });
+    assert.equal(creadas.venta.totalVentas, 2); // no se usa el totalVentas del cliente
+    assert.deepEqual(
+      { subTotal: creadas.detalle.subTotal, descuento: creadas.detalle.descuento, precioFinal: creadas.detalle.precioFinal },
+      { subTotal: 3001, descuento: 3001, precioFinal: 0 } // el descuento no supera el subtotal
+    );
+  } finally {
+    Object.assign(db.sequelize, { transaction: orig.tx });
+    Object.assign(db.Ventas, { findOne: orig.vf, create: orig.vc, findByPk: orig.vp });
+    db.Pago.findOne = orig.pf; db.Viajes.findByPk = orig.vk; db.Pasajeros.count = orig.pc; db.DetalleVenta.create = orig.dc;
+  }
+});

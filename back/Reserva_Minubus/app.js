@@ -23,38 +23,24 @@ const logger = require('morgan');
 const cors = require('cors');
 const helmet = require('helmet');
 const swaggerUi = require('swagger-ui-express');
-const swaggerSpecs = require('./config/swagger');
 const { sendError } = require('./utils/responseHandler');
 const { randomUUID } = require('crypto');
 const appLogger = require('./utils/logger');
 
 const { SESSION_COOKIE_NAME } = require('./utils/sessionCookie');
 
-// Routers
-const indexRouter = require('./routes/index');
-const authRoutes = require('./routes/auth');
-const usuariosRouter = require('./routes/usuario');
-const empresaRouter = require('./routes/empresa');
-const medioTransporteRouter = require('./routes/medioTransporte');
-const reservaRouter = require('./routes/reserva');
-const ventasRouter = require('./routes/ventas');
-const viajesRouter = require('./routes/viajes');
-const detalleVentaRouter = require('./routes/detalleVenta');
-const ubicacionRouter = require('./routes/ubicacion');
-const usuarioEmpresaRouter = require('./routes/usuarioEmpresa');
-const reportesRouter = require('./routes/reportes');
-const pagosRouter = require('./routes/pagos');
-
 const app = express();
 
-// Trust proxy requerido para Render/Heroku/proxies inversos
-app.set('trust proxy', 1);
+// Cantidad de proxies delante de la app (para que req.ip sea la IP real del cliente y los
+// rate limits sean por usuario). Render = 1. Si la web llega por el rewrite de Vercel
+// (Vercel → Render) son 2: configurar TRUST_PROXY_HOPS=2.
+app.set('trust proxy', Math.max(0, parseInt(process.env.TRUST_PROXY_HOPS, 10) || 1));
 
 // Database Connection
 const db = require('./models');
 
 // Middlewares
-const { generalLimiter, authLimiter, paymentLimiter } = require('./middlewares/rateLimiters');
+const { generalLimiter, paymentLimiter } = require('./middlewares/rateLimiters');
 
 const normalizeOrigin = (value) => {
   try {
@@ -146,7 +132,6 @@ app.use(express.static(path.join(__dirname, 'public')));
 // Swagger Documentation
 const openapiV1 = require('./config/openapi.v1');
 app.get('/api-docs.json', (req, res) => res.json(openapiV1));
-app.use('/api-docs/legacy', swaggerUi.serveFiles(swaggerSpecs), swaggerUi.setup(swaggerSpecs));
 app.use('/api-docs', swaggerUi.serveFiles(openapiV1), swaggerUi.setup(openapiV1));
 
 // Healthcheck (Render / monitoreo): verifica también la base de datos.
@@ -159,35 +144,16 @@ app.get('/health', async (req, res) => {
   }
 });
 
-// API v1 (actual)
+app.get('/', (req, res) => res.json({ name: 'V&V Reservas API', version: 'v1', base: '/api/v1', docs: '/api-docs' }));
+
+// API v1
 app.use('/api/v1', require('./routes/v1'));
 
-// API sin versión: OBSOLETA. Se mantiene mientras la web y la app migran a /api/v1.
-// Ver docs/MIGRACION_FRONTEND.md.
-const deprecated = (req, res, next) => {
-  res.setHeader('Deprecation', 'true');
-  res.setHeader('Link', '</api-docs>; rel="successor-version"');
-  next();
-};
-app.use('/', indexRouter);
-app.use('/api/auth', deprecated, authLimiter, authRoutes);
-app.use('/api/usuarios', deprecated, usuariosRouter);
-app.use('/api/empresa', deprecated, empresaRouter);
-app.use('/api/medio-transporte', deprecated, medioTransporteRouter);
-app.use('/api/reserva', deprecated, reservaRouter);
-app.use('/api/ventas', deprecated, ventasRouter);
-app.use('/api/viajes', deprecated, viajesRouter);
-app.use('/api/detalle-venta', deprecated, detalleVentaRouter);
-app.use('/api/ubicacion', deprecated, ubicacionRouter);
-app.use('/api/usuario-empresa', deprecated, usuarioEmpresaRouter);
-app.use('/api/reportes', deprecated, reportesRouter);
-app.use('/api/pagos', deprecated, paymentLimiter, pagosRouter);
-
-// Rutas sin prefijo /api (app móvil vieja). OBSOLETAS.
-app.use('/auth', deprecated, authLimiter, authRoutes);
-app.use('/viajes', deprecated, viajesRouter);
-app.use('/reserva', deprecated, reservaRouter);
-app.use('/ubicacion', deprecated, ubicacionRouter);
+// Mercado Pago sigue notificando a la URL que quedó grabada en las preferencias ya creadas
+// (y a la configurada en su panel). Solo se mantiene el webhook; el resto de la API vieja no existe.
+const pagoController = require('./controllers/pagoController');
+app.post('/api/pagos/webhook', paymentLimiter, pagoController.webhook);
+app.get('/api/pagos/ipn', paymentLimiter, pagoController.webhook);
 
 // 404 Handler
 app.use((req, res) => {

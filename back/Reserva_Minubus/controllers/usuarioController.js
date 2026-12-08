@@ -102,18 +102,6 @@ exports.actualizarContrasenia = async (req, res) => {
 };
 
 // Obtener TODOS los choferes asociados
-exports.obtenerUsuariosChoferAsociados = async (req, res) => {
-  try {
-    // Fuera del admin, cada empresa ve solo a sus propios choferes.
-    const usuarios = isAdmin(req.usuario)
-      ? await usuarioService.getChoferesAsociados()
-      : await usuarioService.getChoferesByEmpresa(req.usuario.id_empresa);
-    sendSuccess(res, usuarios);
-  } catch (error) {
-    sendError(res, "Error al obtener los choferes asociados", 500, error);
-  }
-};
-
 // Obtener choferes por ID de empresa
 exports.obtenerUsuariosChoferPorEmpresa = async (req, res) => {
   try {
@@ -121,5 +109,14 @@ exports.obtenerUsuariosChoferPorEmpresa = async (req, res) => {
     sendSuccess(res, usuarios || []);
   } catch (error) {
     sendError(res, "Error al obtener los choferes de la empresa.", 500, error);
+  }
+};
+
+exports.actualizarPerfil = async (req, res) => {
+  try {
+    const usuario = await usuarioService.updatePerfil(Number(req.params.id), req.body.perfil_id, req.usuario);
+    sendSuccess(res, usuario, "Perfil actualizado");
+  } catch (error) {
+    sendError(res, error.message || "Error al actualizar el perfil", error.status || 500, error);
   }
 };

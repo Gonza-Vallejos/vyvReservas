@@ -3,6 +3,7 @@ const { Usuario, UsuarioEmpresa, Empresa } = require("../models");
 const bcrypt = require("bcrypt");
 const authService = require("./authService");
 const { PROFILES } = require("../utils/constants");
+const { NotFoundError, AuthorizationError } = require("../utils/AppError");
 
 class UsuarioService {
   async getAll(pagination = null) {
@@ -124,6 +125,29 @@ class UsuarioService {
     return rowsUpdated > 0;
   }
 
+  /**
+   * Cambia el perfil de un usuario.
+   *  - Nadie puede crear ni modificar administradores por la API.
+   *  - El admin puede asignar cliente, mostrador, chofer o empresa.
+   *  - El dueño de una empresa solo alterna chofer ⇄ mostrador de su personal
+   *    (que pertenezca a su empresa lo verifica requireUsuarioAccess en la ruta).
+   */
+  async updatePerfil(id, perfilId, solicitante) {
+    const usuario = await Usuario.findOne({ where: { id, eliminado: "no" }, attributes: ["id", "perfil_id"] });
+    if (!usuario) throw new NotFoundError("Usuario");
+    if (usuario.perfil_id === PROFILES.ADMIN || perfilId === PROFILES.ADMIN) {
+      throw new AuthorizationError("No se puede asignar ni modificar el perfil de administrador.");
+    }
+    if (solicitante.perfil_id !== PROFILES.ADMIN) {
+      const personal = [PROFILES.MOSTRADOR, PROFILES.CHOFER];
+      if (!personal.includes(usuario.perfil_id) || !personal.includes(perfilId)) {
+        throw new AuthorizationError("Solo podés cambiar entre chofer y mostrador a tu personal.");
+      }
+    }
+    await Usuario.update({ perfil_id: perfilId }, { where: { id } });
+    return this.getById(id);
+  }
+
   async delete(id) {
     const [rowsUpdated] = await Usuario.update(
       { eliminado: "si" },
@@ -145,35 +169,6 @@ class UsuarioService {
     return { success: true };
   }
 
-  async getChoferesAsociados() {
-    const list = await Usuario.findAll({
-      where: {
-        perfil_id: PROFILES.CHOFER,
-        eliminado: "no",
-      },
-      attributes: { exclude: ["contrasenia", "tokenVerificacion", "recuperacionToken"] },
-      include: [
-        {
-          model: UsuarioEmpresa,
-          required: true,
-          include: [{ model: Empresa }],
-        },
-      ],
-    });
-
-    return list.map((u) => {
-      const plain = u.get({ plain: true });
-      const ue = plain.UsuarioEmpresas?.[0];
-      return {
-        ...plain,
-        usuarioEmpresa_id: ue ? ue.id : null,
-        usuarioEmpresaId: ue ? ue.id : null,
-        empresa_id: ue ? ue.id_empresa : null,
-        empresaId: ue ? ue.id_empresa : null,
-        empresaNombre: ue?.Empresa?.nombre || null,
-      };
-    });
-  }
 
   async getChoferesByEmpresa(empresaId) {
     const list = await Usuario.findAll({

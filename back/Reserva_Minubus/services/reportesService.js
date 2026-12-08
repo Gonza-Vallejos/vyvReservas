@@ -10,6 +10,14 @@ const { Op } = require("sequelize");
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
+const VIAJE_ATTRS = ["id", "origenLocalidad", "destinoLocalidad", "fechaViaje", "horarioSalida", "precio", "cantPasajeros"];
+const delaEmpresa = (empresaId) => ({
+  model: MedioTransporte,
+  attributes: ["id", "nombre", "patente"],
+  required: true,
+  where: { empresa_id: empresaId },
+});
+
 const pagosAprobadosDeEmpresa = (empresaId, include = []) =>
   Pago.findAll({
     where: { empresa_id: empresaId, estado: "aprobado", eliminado: "no" },
@@ -77,6 +85,7 @@ class ReportesService {
           {
             model: Viajes,
             attributes: ["id", "origenLocalidad", "destinoLocalidad", "fechaViaje", "horarioSalida", "precio"],
+            include: [{ model: MedioTransporte, attributes: ["id", "nombre", "patente"] }],
           },
         ],
       },
@@ -101,13 +110,69 @@ class ReportesService {
     return [...porViaje.values()].sort((a, b) => b.totalGanancia - a.totalGanancia);
   }
 
+  /** Viajes de la empresa ordenados por cantidad de reservas activas (y pasajeros). */
+  async getViajesMasReservados(empresaId) {
+    const viajes = await Viajes.findAll({
+      where: { eliminado: "no" },
+      attributes: VIAJE_ATTRS,
+      include: [
+        delaEmpresa(empresaId),
+        {
+          model: Reserva,
+          required: false,
+          where: { eliminado: "no" },
+          attributes: ["id"],
+          include: [{ model: Pasajeros, required: false, where: { eliminado: "no" }, attributes: ["id"] }],
+        },
+      ],
+    });
+    return viajes
+      .map((v) => {
+        const { Reservas = [], ...viaje } = v.get({ plain: true });
+        return {
+          ...viaje,
+          cantidadReservas: Reservas.length,
+          cantidadPasajeros: Reservas.reduce((n, r) => n + (r.Pasajeros?.length || 0), 0),
+        };
+      })
+      .sort((a, b) => b.cantidadReservas - a.cantidadReservas || b.cantidadPasajeros - a.cantidadPasajeros);
+  }
+
+  /** Transportes de la empresa, cada uno con sus viajes (más recientes primero). */
+  async getViajesPorTransporte(empresaId) {
+    return MedioTransporte.findAll({
+      where: { empresa_id: empresaId, eliminado: "no" },
+      attributes: ["id", "nombre", "patente", "marca", "cantLugares"],
+      include: [{ model: Viajes, required: false, where: { eliminado: "no" }, attributes: VIAJE_ATTRS }],
+      order: [["nombre", "ASC"], [Viajes, "fechaViaje", "DESC"]],
+    });
+  }
+
+  /** Pasajeros activos de la empresa con el viaje de su reserva (más recientes primero). */
+  async getPasajeros(empresaId) {
+    return Pasajeros.findAll({
+      where: { eliminado: "no" },
+      attributes: ["id", "nombre", "apellido", "dni", "numeroAsiento", "ubicacionOrigen", "ubicacionDestino", "reserva_id"],
+      include: [
+        {
+          model: Reserva,
+          required: true,
+          where: { eliminado: "no" },
+          attributes: ["id", "usuarios_id"],
+          include: [{ model: Viajes, required: true, attributes: VIAJE_ATTRS, include: [delaEmpresa(empresaId)] }],
+        },
+      ],
+      order: [[Reserva, Viajes, "fechaViaje", "DESC"], ["apellido", "ASC"]],
+    });
+  }
+
   /** Reservas de viajes ya realizados de la empresa que nunca se pagaron. */
   async getReservasSinVenta(empresaId) {
     const hoy = new Date().toISOString().split("T")[0];
     const reservas = await Reserva.findAll({
       where: { eliminado: "no" },
       include: [
-        { model: Usuario, attributes: ["id", "nombre", "apellido", "email", "telefono"] },
+        { model: Usuario, attributes: ["id", "nombre", "apellido", "email", "telefono", "usuario"] },
         {
           model: Viajes,
           required: true,

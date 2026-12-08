@@ -1,9 +1,8 @@
 /**
  * Paginación de listados.
  *
- * - En /api/v1 los listados SIEMPRE se paginan (por defecto 20, máximo 100).
- * - En las rutas viejas solo se pagina si el cliente manda ?page o ?limit
- *   (así los front actuales siguen recibiendo la lista completa).
+ * Los listados de la API SIEMPRE se paginan: ?page=1&limit=20 (máximo 100).
+ * Los servicios aceptan `pagination = null` para usos internos sin paginar.
  *
  * Respuesta paginada: { success, message, data: [...], meta: { page, limit, total, totalPages } }
  * `data` sigue siendo un array, por lo que un cliente que ignore `meta` no se rompe.
@@ -13,9 +12,6 @@ const MAX_LIMIT = 100;
 
 const parsePagination = (req) => {
   const { page, limit } = req.query || {};
-  const wantsPagination = req.apiVersion === 1 || page !== undefined || limit !== undefined;
-  if (!wantsPagination) return null;
-
   const p = Math.max(1, parseInt(page, 10) || 1);
   const l = Math.min(MAX_LIMIT, Math.max(1, parseInt(limit, 10) || DEFAULT_LIMIT));
   return { page: p, limit: l, offset: (p - 1) * l };

@@ -72,11 +72,12 @@ const casos = [
   ["cliente NO consulta pago ajeno", "GET", "/api/v1/reservas/301/estado-pago", "CLIENTE_A", 403],
   ["cliente consulta pago propio", "GET", "/api/v1/reservas/300/estado-pago", "CLIENTE_A", 200],
   ["cliente NO paga reserva ajena", "POST", "/api/v1/reservas/301/pagos", "CLIENTE_A", 403],
-  // Rutas viejas (siguen protegidas)
-  ["[legado] cliente NO ve reserva ajena", "GET", "/api/reserva/301", "CLIENTE_A", 403],
-  ["[legado] ruta antes abierta ahora exige perfil", "GET", "/api/reserva/listarPasajeroPorViaje/200", "CLIENTE_A", 403],
-  ["[legado] empresa NO ve otra empresa", "GET", "/api/empresa/2", "EMPRESA_1", 403],
-  ["[legado] empresa NO vincula MP de otra", "POST", "/api/pagos/oauth/vincular/2", "EMPRESA_1", 403, { accessToken: "APP_USR-1234567890-abc" }],
+  // Endpoints de la app móvil
+  ["empresa ve reservas de SU viaje", "GET", "/api/v1/viajes/200/reservas", "EMPRESA_1", 200],
+  ["empresa NO ve reservas de viaje ajeno", "GET", "/api/v1/viajes/201/reservas", "EMPRESA_1", 403],
+  ["cliente NO ve reservas de un viaje", "GET", "/api/v1/viajes/200/reservas", "CLIENTE_A", 403],
+  ["empresa NO ve pasajeros de otra empresa", "GET", "/api/v1/empresas/2/reportes/pasajeros", "EMPRESA_1", 403],
+  ["cliente NO ve reportes", "GET", "/api/v1/empresas/1/reportes/viajes-mas-reservados", "CLIENTE_A", 403],
 ];
 
 for (const [desc, method, url, who, esperado, body] of casos) {
@@ -106,11 +107,13 @@ test("GET /api/v1/reservas filtra según quién pregunta", async () => {
   assert.deepEqual(admin.json.data, [{ todas: true }]);
 });
 
-test("las rutas viejas avisan que están obsoletas", async () => {
-  const res = await api.request("GET", "/api/reserva/300", { token: TOKENS.CLIENTE_A });
-  assert.equal(res.headers.get("deprecation"), "true");
-  const v1 = await api.request("GET", "/api/v1/reservas/300", { token: TOKENS.CLIENTE_A });
-  assert.equal(v1.headers.get("deprecation"), null);
+test("la API vieja ya no existe (salvo el webhook de Mercado Pago)", async () => {
+  for (const url of ["/api/reserva/300", "/api/empresa/1", "/api/usuarios", "/reserva/300"]) {
+    const res = await api.request("GET", url, { token: TOKENS.ADMIN });
+    assert.equal(res.status, 404, url);
+  }
+  const webhook = await api.request("POST", "/api/pagos/webhook?data.id=1&type=payment", { body: { type: "payment", data: { id: "1" } } });
+  assert.equal(webhook.status, 401); // existe y exige firma
 });
 
 test("webhook: sin firma → 401, con firma válida → 200", async () => {
@@ -129,4 +132,37 @@ test("webhook: sin firma → 401, con firma válida → 200", async () => {
 test("sin token → 401", async () => {
   const res = await api.request("GET", "/api/v1/reservas");
   assert.equal(res.status, 401);
+});
+
+test("OAuth de Mercado Pago: el state firmado no se puede falsificar", async () => {
+  const pagoService = require("../services/pagoService");
+  const state = pagoService.firmarEstadoOAuth(1);
+  assert.equal(pagoService.verificarEstadoOAuth(state), 1);
+  assert.equal(pagoService.verificarEstadoOAuth(state.replace(/^1\./, "2.")), null); // otra empresa
+  assert.equal(pagoService.verificarEstadoOAuth("2"), null); // formato viejo (sin firma)
+  assert.equal(pagoService.verificarEstadoOAuth(pagoService.firmarEstadoOAuth(1, Date.now() - 60 * 60 * 1000)), null); // vencido
+
+  const res = await api.request("GET", "/api/v1/pagos/oauth/callback?code=abc&state=2", { redirect: "manual" });
+  assert.equal(res.status, 302);
+  assert.match(res.headers.get("location"), /\/dashboard\?mp=estado-invalido$/);
+});
+
+test("cambio de perfil: reglas por rol", async () => {
+  const { db } = require("./helpers/setup");
+  const cambios = [];
+  const original = db.Usuario.update;
+  db.Usuario.update = async (values, opts) => { cambios.push([opts.where.id, values.perfil_id]); return [1]; };
+  try {
+    const put = (id, who, perfilId) => api.request("PUT", `/api/v1/usuarios/${id}/perfil`, { token: TOKENS[who], body: { perfilId } });
+    assert.equal((await put(60, "EMPRESA_1", 1)).status, 400); // nadie asigna admin
+    assert.equal((await put(61, "EMPRESA_1", 3)).status, 403); // chofer de otra empresa
+    assert.equal((await put(60, "EMPRESA_1", 5)).status, 403); // el dueño no crea dueños
+    assert.equal((await put(1, "ADMIN", 2)).status, 403); // no se toca a un admin
+    assert.equal((await put(60, "CLIENTE_A", 3)).status, 403); // un cliente no cambia perfiles
+    assert.deepEqual(cambios, []);
+    assert.equal((await put(60, "EMPRESA_1", 3)).status, 200); // chofer → mostrador de su empresa
+    assert.deepEqual(cambios, [[60, 3]]);
+  } finally {
+    db.Usuario.update = original;
+  }
 });

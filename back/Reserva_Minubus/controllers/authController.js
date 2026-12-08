@@ -107,15 +107,6 @@ exports.verificarEmail = async (req, res) => {
   }
 };
 
-exports.verificarFinal = async (req, res) => {
-  try {
-    await authService.verifyToken(req.params.token);
-    sendSuccess(res, null, "Cuenta verificada con éxito");
-  } catch (error) {
-    sendError(res, "Token inválido o expirado", 400);
-  }
-};
-
 exports.reenviarVerificacion = async (req, res) => {
   try {
     await authService.resendVerification(req.body.email);

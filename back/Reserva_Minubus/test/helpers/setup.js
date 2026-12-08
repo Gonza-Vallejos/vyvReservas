@@ -32,6 +32,13 @@ db.Viajes.findOne = async ({ where }) => {
   return t ? { id: Number(where.id), medioTransporte_id: t, cantPasajeros: 10, MedioTransporte: { empresa_id: fixtures.transportes[t] } } : null;
 };
 db.Reserva.findOne = async ({ where }) => (fixtures.reservas[where.id] ? { id: Number(where.id), ...fixtures.reservas[where.id] } : null);
+db.Reserva.findAll = async ({ where }) =>
+  Object.entries(fixtures.reservas)
+    .filter(([, r]) => !where?.viajes_id || r.viajes_id === Number(where.viajes_id))
+    .map(([id, r]) => {
+      const plain = { id: Number(id), ...r, Pasajeros: [{ id: 400, nombre: "Ana" }], Pagos: Number(id) === 300 ? [{ id: 1 }] : [], Ventas: [] };
+      return { ...plain, get: () => plain };
+    });
 db.Pasajeros.findOne = async ({ where }) => (fixtures.pasajeros[where.id] ? { id: Number(where.id), reserva_id: fixtures.pasajeros[where.id] } : null);
 db.Usuario.findOne = async ({ where }) => (fixtures.usuarios[where.id] ? { id: Number(where.id), ...fixtures.usuarios[where.id] } : null);
 db.Usuario.findByPk = async (id) => ({ id });
@@ -55,11 +62,12 @@ const startServer = () =>
   new Promise((resolve) => {
     const server = app.listen(0, () => {
       const base = `http://127.0.0.1:${server.address().port}`;
-      const request = async (method, url, { token: t, body, headers = {} } = {}) => {
+      const request = async (method, url, { token: t, body, headers = {}, redirect = "follow" } = {}) => {
         const res = await fetch(base + url, {
           method,
           headers: { "Content-Type": "application/json", ...(t ? { Authorization: `Bearer ${t}` } : {}), ...headers },
           body: body ? JSON.stringify(body) : undefined,
+          redirect,
         });
         const text = await res.text();
         let json = null;

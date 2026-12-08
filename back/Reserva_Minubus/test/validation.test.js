@@ -72,18 +72,9 @@ test("v1 limita el tamaño de página a 100", async () => {
   assert.equal(paginacionRecibida.limit, 100);
 });
 
-test("rutas viejas sin ?page devuelven la lista completa (compatibilidad)", async () => {
-  const res = await api.request("GET", "/api/viajes/disponibles");
-  assert.equal(paginacionRecibida, null);
-  assert.deepEqual(res.json.data, [{ id: 1 }]);
-  assert.equal(res.json.meta, undefined);
-});
-
-test("rutas que antes quedaban capturadas por /:id ahora responden", async () => {
-  const a = await api.request("GET", "/api/reserva/obtenerReservasPorUsuario", { token: TOKENS.CLIENTE_A });
-  assert.equal(a.status, 200);
-  const b = await api.request("GET", "/api/viajes/viajesDisponible");
-  assert.equal(b.status, 200);
+test("sin ?page también se pagina (20 por defecto)", async () => {
+  await api.request("GET", "/api/v1/viajes/disponibles");
+  assert.deepEqual(paginacionRecibida, { page: 1, limit: 20, offset: 0 });
 });
 
 test("abrir-app: rechaza tokens con código y usa nonce CSP", async () => {

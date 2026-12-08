@@ -54,12 +54,6 @@ const roles = (...p) => permitirPerfiles(...p);
 const STAFF = [EMPRESA, MOSTRADOR, CHOFER];
 const TODOS = [ADMIN, CLIENTE, ...STAFF];
 
-/** Marca la request como v1 (paginación por defecto, etc.). */
-const v1 = (req, res, next) => {
-  req.apiVersion = 1;
-  next();
-};
-
 /** Copia un parámetro de ruta al body, para reutilizar controladores existentes. */
 const paramToBody = (param, field) => (req, res, next) => {
   req.body = { ...(req.body || {}), [field]: Number(req.params[param]) };
@@ -97,7 +91,7 @@ const transporteDelBody = (req, res, next) => {
 };
 
 const router = express.Router();
-router.use(v1, camelInput);
+router.use(camelInput);
 
 /* ============================== AUTH ============================== */
 const authR = express.Router();
@@ -120,6 +114,7 @@ const updateUsuario = [auth, roles(...TODOS), AC.requireUsuarioAccess({ staffPro
 usuarios.patch("/:id", ...updateUsuario);
 usuarios.put("/:id", ...updateUsuario);
 usuarios.delete("/:id", auth, roles(ADMIN, EMPRESA), AC.requireUsuarioAccess({ allowSelf: false, staffProfiles: [EMPRESA] }), usuarioController.eliminarUsuario);
+usuarios.put("/:id/perfil", auth, roles(ADMIN, EMPRESA), AC.requireUsuarioAccess({ allowSelf: false, staffProfiles: [EMPRESA] }), V.cambioPerfil, usuarioController.actualizarPerfil);
 usuarios.put("/:id/contrasenia", auth, roles(...TODOS), AC.requireUsuarioAccess({ allowSelf: true }), validateUpdateContrasenia, usuarioController.actualizarContrasenia);
 usuarios.get("/:id/empresa", auth, roles(ADMIN, EMPRESA, MOSTRADOR), AC.requireUsuarioAccess({ staffProfiles: [EMPRESA, MOSTRADOR] }), usuarioEmpresaController.obtenerEmpresaDeUsuario);
 usuarios.get("/:id/viajes", auth, roles(ADMIN, EMPRESA, MOSTRADOR, CHOFER), AC.requireUsuarioAccess({ staffProfiles: [EMPRESA, MOSTRADOR] }), viajesController.obtenerViajesPorChofer);
@@ -157,6 +152,9 @@ empresas.get("/:id/reportes/top-clientes", ...rep, reportesController.obtenerCli
 empresas.get("/:id/reportes/ganancia-total", ...rep, reportesController.obtenerGananciaTotalPorEmpresa);
 empresas.get("/:id/reportes/ganancia-por-viaje", ...rep, reportesController.obtenerGananciasPorViajePorEmpresa);
 empresas.get("/:id/reportes/reservas-sin-pago", ...rep, reportesController.obtenerUsuariosConReservasSinVenta);
+empresas.get("/:id/reportes/viajes-mas-reservados", ...rep, reportesController.obtenerViajesMasReservados);
+empresas.get("/:id/reportes/viajes-por-transporte", ...rep, reportesController.obtenerViajesPorTransporte);
+empresas.get("/:id/reportes/pasajeros", ...rep, reportesController.obtenerPasajerosPorEmpresa);
 
 // Mercado Pago de la empresa
 const mp = [auth, roles(ADMIN, EMPRESA), deSuEmpresa("empresaId")];
@@ -188,6 +186,7 @@ viajes.put("/:id", auth, roles(EMPRESA, MOSTRADOR), AC.requireViajeAccess(), val
 viajes.delete("/:id", auth, roles(EMPRESA, MOSTRADOR), AC.requireViajeAccess(), viajesController.eliminarViajes);
 viajes.get("/:id/asientos", auth, roles(...TODOS), viajesController.obtenerAsientosOcupados);
 viajes.get("/:id/pasajeros", auth, roles(ADMIN, ...STAFF), AC.requireViajeAccess(), reservaController.listarPasajerosPorViaje);
+viajes.get("/:id/reservas", auth, roles(ADMIN, EMPRESA, MOSTRADOR), AC.requireViajeAccess(), reservaController.listarReservasPorViaje);
 validateIdParams(viajes, ["id"]);
 router.use("/viajes", viajes);
 
@@ -220,6 +219,7 @@ const pagos = express.Router();
 pagos.post("/webhook", pagoController.webhook); // Mercado Pago (firma x-signature)
 pagos.get("/ipn", pagoController.webhook); // Mercado Pago IPN (legado)
 pagos.get("/metricas", auth, roles(ADMIN), pagoController.obtenerMetricasComisiones);
+pagos.get("/oauth/callback", pagoController.oauthCallback); // redirección del OAuth de Mercado Pago
 router.use("/pagos", paymentLimiter, pagos);
 
 /* ============================== VENTAS ============================ */
