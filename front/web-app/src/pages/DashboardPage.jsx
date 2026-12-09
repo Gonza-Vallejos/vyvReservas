@@ -533,6 +533,9 @@ const DashboardPage = () => {
     localidad_id: '',
   });
   const [localidades, setLocalidades] = useState([]);
+  // Configuración (dueño): cambios sin guardar sobre los datos de su empresa.
+  const [empresaCambios, setEmpresaCambios] = useState({});
+  const [guardandoEmpresa, setGuardandoEmpresa] = useState(false);
 
   const currentProfileId = Number(user?.perfil_id ?? user?.perfilId);
   const isSuperAdmin = currentProfileId === PROFILES.ADMINISTRADOR;
@@ -735,7 +738,7 @@ const DashboardPage = () => {
         isSuperAdmin ? Promise.resolve({ data: { data: null } }) : (empresaId ? empresaService.obtenerPorId(empresaId) : Promise.resolve({ data: { data: null } })),
         isSuperAdmin ? reservaService.listarTodas() : (empresaId ? reservaService.obtenerPorEmpresa(empresaId) : Promise.resolve({ data: { data: [] } })),
         isSuperAdmin ? empresaService.listarTodas() : Promise.resolve({ data: { data: [] } }),
-        isSuperAdmin ? viajeService.obtenerLocalidades() : Promise.resolve({ data: { data: [] } }),
+        isSuperAdmin || isOwner ? viajeService.obtenerLocalidades() : Promise.resolve({ data: { data: [] } }),
         isSuperAdmin ? usuarioService.listarTodos() : Promise.resolve({ data: { data: [] } }),
       ]);
 
@@ -1283,7 +1286,7 @@ const DashboardPage = () => {
         </div>
         <div className="dashboard-sidebar__footer">
           {!isSuperAdmin && <SidebarItem id="mi-empresa" icon={Building2} label="Mi Empresa" active={activeTab === 'mi-empresa'} onClick={() => { setActiveTab('mi-empresa'); setMobileSidebarOpen(false); }} />}
-          {!isSuperAdmin && <SidebarItem id="empresas" icon={Settings} label="Configuración" active={activeTab === 'empresas'} onClick={() => { setActiveTab('empresas'); setMobileSidebarOpen(false); }} />}
+          {isOwner && <SidebarItem id="configuracion" icon={Settings} label="Configuración" active={activeTab === 'configuracion'} onClick={() => { setActiveTab('configuracion'); setMobileSidebarOpen(false); }} />}
 
           <div style={{ borderTop: '1px solid #e2e8f0', marginTop: '12px', paddingTop: '10px' }}>
             <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', padding: '0 12px 6px' }}>
@@ -1312,6 +1315,7 @@ const DashboardPage = () => {
                 choferes: 'Personal y Choferes',
                 estadisticas: isSuperAdmin ? 'Estadísticas' : 'Estadísticas Globales',
                 'mi-empresa': 'Mi Empresa',
+                configuracion: 'Configuración de la Empresa',
               }[activeTab] || activeTab
             }</h1>
             <div className="dashboard-role-badge">
@@ -2230,7 +2234,80 @@ const DashboardPage = () => {
               </div>
             )}
 
-            {activeTab === 'empresas' && (isOwner || isSuperAdmin) && (
+            {activeTab === 'configuracion' && isOwner && (
+              <div className="animate-fade-in dashboard-tab">
+                {!miEmpresa ? (
+                  <EmptyState icon={Building2} title="No hay datos de la empresa" description="Tu usuario no está asociado a ninguna empresa." />
+                ) : (() => {
+                  const campo = (k) => empresaCambios[k] ?? miEmpresa[k] ?? '';
+                  const cambiar = (k) => (e) => setEmpresaCambios((prev) => ({ ...prev, [k]: e.target.value }));
+                  const hayCambios = Object.keys(empresaCambios).some((k) => String(empresaCambios[k]) !== String(miEmpresa[k] ?? ''));
+                  const guardar = async (event) => {
+                    event.preventDefault();
+                    const data = {};
+                    for (const k of ['nombre', 'direccion', 'telefono', 'email', 'localidad_id']) {
+                      if (k in empresaCambios && String(empresaCambios[k]) !== String(miEmpresa[k] ?? '')) data[k] = empresaCambios[k];
+                    }
+                    if (data.telefono) data.telefono = String(data.telefono).replace(/\D/g, '');
+                    if (data.localidad_id) data.localidad_id = Number(data.localidad_id);
+                    try {
+                      setGuardandoEmpresa(true);
+                      await empresaService.actualizar(miEmpresa.id, data);
+                      toast.success('Datos de la empresa actualizados');
+                      setEmpresaCambios({});
+                      fetchData();
+                    } catch (error) {
+                      toast.error(error.response?.data?.errors?.[0]?.msg || error.response?.data?.message || 'No se pudieron guardar los cambios');
+                    } finally {
+                      setGuardandoEmpresa(false);
+                    }
+                  };
+                  return (
+                    <>
+                      <Card>
+                        <h3 style={{ margin: '0 0 4px', fontSize: 'var(--font-size-base)', fontWeight: 700 }}>Datos de la empresa</h3>
+                        <p className="dashboard-table__text" style={{ margin: '0 0 var(--space-4)' }}>
+                          Así aparece tu empresa ante los pasajeros. El CUIT solo lo puede cambiar el administrador de la plataforma.
+                        </p>
+                        <form onSubmit={guardar} className="dashboard-modal-form">
+                          <div className="dashboard-form-grid">
+                            <InputField label="Nombre" value={campo('nombre')} onChange={cambiar('nombre')} required />
+                            <InputField label="CUIT" value={miEmpresa.cuit || ''} disabled readOnly />
+                            <InputField label="Dirección" value={campo('direccion')} onChange={cambiar('direccion')} required />
+                            <InputField label="Teléfono" inputMode="tel" value={campo('telefono')} onChange={cambiar('telefono')} required />
+                            <InputField label="Correo electrónico" type="email" value={campo('email')} onChange={cambiar('email')} required />
+                            <SelectField label="Localidad" value={String(campo('localidad_id'))} onChange={cambiar('localidad_id')} required placeholder="Seleccionar localidad...">
+                              {localidades.map((localidad) => (
+                                <option key={localidad.id} value={localidad.id}>{localidad.nombre}</option>
+                              ))}
+                            </SelectField>
+                          </div>
+                          <div className="dashboard-modal-actions">
+                            <Button type="button" variant="secondary" disabled={!hayCambios || guardandoEmpresa} onClick={() => setEmpresaCambios({})}>Descartar cambios</Button>
+                            <Button type="submit" disabled={!hayCambios || guardandoEmpresa}>{guardandoEmpresa ? 'Guardando…' : 'Guardar cambios'}</Button>
+                          </div>
+                        </form>
+                      </Card>
+                      <Card style={{ marginTop: 'var(--space-5)' }}>
+                        <div className="dashboard-card-head" style={{ padding: 0, border: 'none' }}>
+                          <div>
+                            <h3 style={{ margin: 0, fontSize: 'var(--font-size-base)', fontWeight: 700 }}>Cobros con Mercado Pago</h3>
+                            <p className="dashboard-table__text" style={{ margin: '4px 0 0' }}>
+                              {miEmpresa.mp_vinculado ? 'Tu cuenta está vinculada.' : 'Todavía no vinculaste tu cuenta.'} Comisión de la plataforma: {miEmpresa.comision_porcentaje ?? 10}%.
+                            </p>
+                          </div>
+                          <Button variant="secondary" onClick={() => setActiveTab('mi-empresa')}>
+                            <CreditCard size={16} /> {miEmpresa.mp_vinculado ? 'Ver cuenta' : 'Vincular cuenta'}
+                          </Button>
+                        </div>
+                      </Card>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
+            {activeTab === 'empresas' && isSuperAdmin && (
               <div className="animate-fade-in dashboard-tab">
                 {isSuperAdmin && (
                   <div className="dashboard-tab__toolbar">
