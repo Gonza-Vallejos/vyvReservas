@@ -82,6 +82,7 @@ const E = [
   ["delete", "/viajes/{id}", "Dar de baja viaje (falla si tiene reservas o ya ocurrió)", ["empresa", "mostrador"], { tag: "Viajes", params: [idParam()] }],
   ["get", "/viajes/{id}/asientos", "Mapa de asientos (datos de pasajeros solo para la empresa del viaje)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Viajes", params: [idParam()] }],
   ["get", "/viajes/{id}/pasajeros", "Pasajeros del viaje", ["admin", "empresa", "mostrador", "chofer"], { tag: "Viajes", params: [idParam()] }],
+  ["get", "/viajes/{id}/recorrido", "Recorrido del viaje: orden de subidas y bajadas más corto, con trazado", ["admin", "empresa", "mostrador", "chofer"], { tag: "Viajes", params: [idParam()], desc: "Tramo 1: subidas en el origen, terminando hacia el destino. Tramo 2: bajadas en el destino. Pasajeros con la misma dirección comparten parada. Las direcciones sin coordenadas se ubican por texto (`aproximado: true`). `optimizacion`: `openrouteservice` si está ORS_API_KEY, si no `aproximado`. Incluye `enlacesGoogleMaps` para navegar." }],
   ["get", "/viajes/{id}/reservas", "Reservas del viaje con pasajeros y cliente", ["admin", "empresa", "mostrador"], { tag: "Viajes", params: [idParam()] }],
 
   // Reservas
@@ -116,6 +117,9 @@ const E = [
   ["get", "/ubicaciones/provincias/{id}", "Provincia", null, { tag: "Ubicaciones", params: [idParam()] }],
   ["get", "/ubicaciones/localidades", "Localidades", null, { tag: "Ubicaciones" }],
   ["get", "/ubicaciones/localidades/{id}", "Localidad", null, { tag: "Ubicaciones", params: [idParam()] }],
+  ["get", "/geo/buscar", "Sugerencias de direcciones mientras se escribe (OpenStreetMap)", ["admin", "cliente", "empresa", "mostrador", "chofer"], { tag: "Ubicaciones", query: ["q", "cerca"], desc: "`q`: al menos 3 letras. `cerca`: nombre de la localidad para priorizar resultados. Devuelve `[{ direccion, detalle, localidad, lat, lng }]`. 503 si el servicio de mapas no responde." }],
+  ["get", "/geo/reverse", "Dirección de un punto elegido en el mapa", ["admin", "cliente", "empresa", "mostrador", "chofer"], { tag: "Ubicaciones", query: ["lat", "lng"] }],
+  ["get", "/geo/localidad", "Centro de una localidad (para abrir el mapa ahí)", ["admin", "cliente", "empresa", "mostrador", "chofer"], { tag: "Ubicaciones", query: ["nombre"] }],
 ];
 
 const str = (extra = {}) => ({ type: "string", ...extra });
@@ -202,6 +206,10 @@ const schemas = {
       nombre: str({ maxLength: 60 }), apellido: str({ maxLength: 60 }), dni: int({ maximum: 99999999 }),
       ubicacionOrigen: str({ maxLength: 150 }), ubicacionDestino: str({ maxLength: 150 }),
       numeroAsiento: int({ minimum: 1, description: "Opcional: si falta se asigna el primero libre" }),
+      origenLat: { type: "number", minimum: -90, maximum: 90, description: "Opcional: punto de subida elegido (sugerencia o mapa)" },
+      origenLng: { type: "number", minimum: -180, maximum: 180 },
+      destinoLat: { type: "number", minimum: -90, maximum: 90, description: "Opcional: punto de bajada" },
+      destinoLng: { type: "number", minimum: -180, maximum: 180 },
     },
   },
   Venta: {

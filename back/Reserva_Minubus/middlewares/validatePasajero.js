@@ -50,6 +50,12 @@ const validarPasajeros = [
     .notEmpty()
     .withMessage("La ubicación de destino es requerida."),
 
+  // Coordenadas opcionales del punto elegido (sugerencia o mapa).
+  body("personas.*.origenLat").optional({ values: "null" }).isFloat({ min: -90, max: 90 }).withMessage("Latitud de subida inválida.").toFloat(),
+  body("personas.*.origenLng").optional({ values: "null" }).isFloat({ min: -180, max: 180 }).withMessage("Longitud de subida inválida.").toFloat(),
+  body("personas.*.destinoLat").optional({ values: "null" }).isFloat({ min: -90, max: 90 }).withMessage("Latitud de bajada inválida.").toFloat(),
+  body("personas.*.destinoLng").optional({ values: "null" }).isFloat({ min: -180, max: 180 }).withMessage("Longitud de bajada inválida.").toFloat(),
+
   body("personas.*.numeroAsiento")
     .optional({ checkFalsy: true })
     .isInt({ min: 1 })

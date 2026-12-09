@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useId, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useId, useRef, lazy, Suspense } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { PROFILES } from '../constants/profiles';
 import { usePermissions, getProfileInfo } from '../hooks/usePermissions';
@@ -19,6 +19,8 @@ import LocationAutocomplete from '../components/LocationAutocomplete';
 import EmptyState from '../components/ui/EmptyState';
 import SkeletonCard from '../components/ui/SkeletonCard';
 import PagosPanel from '../components/dashboard/PagosPanel';
+
+const RouteMapModal = lazy(() => import('../components/maps/RouteMapModal'));
 import toast from 'react-hot-toast';
 
 const formatISODate = (date) => {
@@ -475,6 +477,7 @@ const DashboardPage = () => {
   const [selectedEmpresaForOwner, setSelectedEmpresaForOwner] = useState(null);
 
   const [selectedTrip, setSelectedTrip] = useState(null);
+  const [recorridoViaje, setRecorridoViaje] = useState(null);
   const [selectedReserva, setSelectedReserva] = useState(null);
   const [passengers, setPassengers] = useState([]);
   const [selectedTripDate, setSelectedTripDate] = useState(() => formatISODate(new Date()));
@@ -1596,6 +1599,14 @@ const DashboardPage = () => {
                                   ariaLabel="Ver pasajeros"
                                 >
                                   <Users size={16} /> Pasajeros
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => setRecorridoViaje(v)}
+                                  ariaLabel="Ver recorrido en el mapa"
+                                >
+                                  <MapPin size={16} /> Recorrido
                                 </Button>
                                 {canABM && (
                                   <>
@@ -3014,6 +3025,12 @@ const DashboardPage = () => {
             </div>
           </div>
         </Modal>
+      )}
+
+      {recorridoViaje && (
+        <Suspense fallback={null}>
+          <RouteMapModal viaje={recorridoViaje} onClose={() => setRecorridoViaje(null)} />
+        </Suspense>
       )}
 
       {showReservaDetailModal && selectedReserva && (

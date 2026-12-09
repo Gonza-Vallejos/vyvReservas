@@ -145,7 +145,27 @@ const filtroCobros = [
   handleValidation,
 ];
 
+const geoBuscar = [
+  query("q").isString().bail().trim().isLength({ min: 3, max: 150 }).withMessage("Escribí al menos 3 letras."),
+  query("cerca").optional({ values: "falsy" }).isString().bail().trim().isLength({ max: 100 }),
+  handleValidation,
+];
+
+const geoPunto = [
+  query("lat").isFloat({ min: -90, max: 90 }).withMessage("lat inválida.").toFloat(),
+  query("lng").isFloat({ min: -180, max: 180 }).withMessage("lng inválida.").toFloat(),
+  handleValidation,
+];
+
+const geoLocalidad = [
+  query("nombre").isString().bail().trim().isLength({ min: 2, max: 100 }).withMessage("nombre es requerido."),
+  handleValidation,
+];
+
 module.exports = {
+  geoBuscar,
+  geoPunto,
+  geoLocalidad,
   filtroCobros,
   filtroEmpresa,
   login,

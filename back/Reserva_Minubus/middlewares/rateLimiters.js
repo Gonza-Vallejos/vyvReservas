@@ -28,4 +28,7 @@ const emailLimiter = make(15 * 60 * 1000, 5, "Demasiados pedidos. Intentá de nu
 
 const paymentLimiter = make(60 * 1000, 60, "Demasiadas solicitudes de pago", "PAYMENT_RATE_LIMITED");
 
-module.exports = { generalLimiter, authLimiter, emailLimiter, paymentLimiter };
+// Sugerencias de direcciones: el buscador consulta servicios públicos de OpenStreetMap.
+const geoLimiter = make(60 * 1000, 60, "Demasiadas búsquedas de direcciones, esperá un momento", "RATE_LIMITED");
+
+module.exports = { generalLimiter, authLimiter, emailLimiter, paymentLimiter, geoLimiter };

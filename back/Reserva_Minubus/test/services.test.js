@@ -167,3 +167,21 @@ test("venta en mostrador: el servidor calcula todo y no se cobra dos veces", asy
     db.Pago.findOne = orig.pf; db.Viajes.findByPk = orig.vk; db.Pasajeros.count = orig.pc; db.DetalleVenta.create = orig.dc;
   }
 });
+
+test("recorrido: el orden aproximado no deja paradas afuera y mejora un orden malo", () => {
+  const { ordenarParadas, largo, enlacesGoogleMaps } = require("../utils/rutas");
+  // Puntos sobre una recta (de oeste a este) mezclados; el destino queda al este.
+  const puntos = [3, 0, 4, 1, 2].map((x) => ({ lat: -27.47, lng: -58.9 + x * 0.01 }));
+  const fin = { lat: -27.47, lng: -58.7 };
+  const orden = ordenarParadas(puntos, { fin });
+  assert.deepEqual([...orden].sort(), [0, 1, 2, 3, 4]);
+  // Lo óptimo es recorrerlos de oeste a este y salir hacia el destino.
+  assert.deepEqual(orden.map((i) => puntos[i].lng.toFixed(2)), ["-58.90", "-58.89", "-58.88", "-58.87", "-58.86"]);
+  assert.ok(largo(puntos, orden, { fin }) <= largo(puntos, [0, 1, 2, 3, 4], { fin }));
+
+  // Enlaces de Google Maps: tramos encadenados de hasta 10 puntos.
+  const muchos = Array.from({ length: 23 }, (_, i) => ({ lat: -27 - i * 0.01, lng: -58 }));
+  const enlaces = enlacesGoogleMaps(muchos);
+  assert.equal(enlaces.length, 3);
+  assert.ok(enlaces[0].startsWith("https://www.google.com/maps/dir/?api=1"));
+});
