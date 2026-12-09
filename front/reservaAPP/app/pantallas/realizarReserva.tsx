@@ -21,6 +21,7 @@ import Button from "@/components/ui/Button";
 import InputField from "@/components/ui/InputField";
 import Badge from "@/components/ui/Badge";
 import EmptyState from "@/components/ui/EmptyState";
+import AddressField, { ValorDireccion } from "@/components/maps/AddressField";
 
 interface Trip {
   id: number;
@@ -41,6 +42,9 @@ interface Passenger {
   dni: string;
   ubicacionOrigen: string;
   ubicacionDestino: string;
+  // Punto exacto si lo eligió de las sugerencias o en el mapa.
+  origenCoords?: { lat: number; lng: number } | null;
+  destinoCoords?: { lat: number; lng: number } | null;
 }
 
 export default function RealizarReservaScreen() {
@@ -120,6 +124,20 @@ export default function RealizarReservaScreen() {
     });
   };
 
+  const handleDireccion = (seatNumber: number, tipo: "origen" | "destino", valor: ValorDireccion) => {
+    const campoTexto = tipo === "origen" ? "ubicacionOrigen" : "ubicacionDestino";
+    const campoCoords = tipo === "origen" ? "origenCoords" : "destinoCoords";
+    const coords = valor.lat != null && valor.lng != null ? { lat: valor.lat, lng: valor.lng } : null;
+    setPassengers((prev) =>
+      prev.map((p) => (p.seatNumber === seatNumber ? { ...p, [campoTexto]: valor.texto, [campoCoords]: coords } : p))
+    );
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      delete next[`${seatNumber}-${campoTexto}`];
+      return next;
+    });
+  };
+
   const handleAutofill = async () => {
     try {
       if (!userInfo?.id) return;
@@ -190,6 +208,10 @@ export default function RealizarReservaScreen() {
         dni: parseInt(p.dni.trim(), 10),
         ubicacionOrigen: p.ubicacionOrigen.trim() || trip.origenLocalidad,
         ubicacionDestino: p.ubicacionDestino.trim() || trip.destinoLocalidad,
+        origenLat: p.origenCoords?.lat ?? null,
+        origenLng: p.origenCoords?.lng ?? null,
+        destinoLat: p.destinoCoords?.lat ?? null,
+        destinoLng: p.destinoCoords?.lng ?? null,
         numeroAsiento: Number(p.seatNumber),
       }));
 
@@ -390,28 +412,26 @@ export default function RealizarReservaScreen() {
               error={fieldErrors[`${passenger.seatNumber}-dni`]}
               required
             />
-            <InputField
+            <AddressField
               label="Punto de subida"
-              placeholder="¿Dónde te buscamos?"
+              placeholder={`¿Dónde te buscamos en ${trip.origenLocalidad}?`}
               value={passenger.ubicacionOrigen}
-              onChangeText={(value) =>
-                handlePassengerChange(passenger.seatNumber, "ubicacionOrigen", value)
-              }
+              coords={passenger.origenCoords ?? null}
+              localidad={trip.origenLocalidad}
+              onChange={(v) => handleDireccion(passenger.seatNumber, "origen", v)}
               icon="navigate-outline"
               error={fieldErrors[`${passenger.seatNumber}-ubicacionOrigen`]}
-              helper="Ingresá calles con número o intersecciones. Ej: Salta 1200"
               required
             />
-            <InputField
+            <AddressField
               label="Punto de bajada"
-              placeholder="¿Dónde te dejamos?"
+              placeholder={`¿Dónde te dejamos en ${trip.destinoLocalidad}?`}
               value={passenger.ubicacionDestino}
-              onChangeText={(value) =>
-                handlePassengerChange(passenger.seatNumber, "ubicacionDestino", value)
-              }
+              coords={passenger.destinoCoords ?? null}
+              localidad={trip.destinoLocalidad}
+              onChange={(v) => handleDireccion(passenger.seatNumber, "destino", v)}
               icon="flag-outline"
               error={fieldErrors[`${passenger.seatNumber}-ubicacionDestino`]}
-              helper="Ingresá calles con número o intersecciones. Ej: Laprida y Jujuy"
               required
             />
           </Card>

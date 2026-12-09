@@ -185,3 +185,29 @@ test("recorrido: el orden aproximado no deja paradas afuera y mejora un orden ma
   assert.equal(enlaces.length, 3);
   assert.ok(enlaces[0].startsWith("https://www.google.com/maps/dir/?api=1"));
 });
+
+test("editar pasajero: conserva el punto si no cambió la dirección y lo borra si cambió", async () => {
+  const reservaService = require("../services/reservaService");
+  const originalFind = db.Pasajeros.findOne;
+  const originalUpdate = db.Pasajeros.update;
+  let cambios = null;
+  db.Pasajeros.findOne = async () => ({ id: 1, ubicacionOrigen: "Junín 1200", ubicacionDestino: "Plaza Cabral" });
+  db.Pasajeros.update = async (c) => { cambios = c; return [1]; };
+  try {
+    const base = { nombre: "Ana", apellido: "Paz", dni: 1234567 };
+    await reservaService.updatePasajero(1, { ...base, ubicacionOrigen: "Junín 1200", ubicacionDestino: "Plaza Cabral" });
+    assert.equal("origenLat" in cambios, false);
+    assert.equal("destinoLat" in cambios, false);
+
+    await reservaService.updatePasajero(1, { ...base, ubicacionOrigen: "Salta 500", ubicacionDestino: "Plaza Cabral" });
+    assert.equal(cambios.origenLat, null);
+    assert.equal("destinoLat" in cambios, false);
+
+    await reservaService.updatePasajero(1, { ...base, ubicacionOrigen: "Salta 500", ubicacionDestino: "Plaza Cabral", origenLat: -27.47, origenLng: -58.83 });
+    assert.equal(cambios.origenLat, -27.47);
+    assert.equal(cambios.origenLng, -58.83);
+  } finally {
+    db.Pasajeros.findOne = originalFind;
+    db.Pasajeros.update = originalUpdate;
+  }
+});

@@ -46,7 +46,7 @@ class EmpresaService {
   async update(id, updateData) {
     const [rowsUpdated] = await Empresa.update(updateData, {
       where: { id, eliminado: "no" },
-      fields: ["nombre", "direccion", "telefono", "email"]
+      fields: ["nombre", "direccion", "telefono", "email", "localidad_id"]
     });
     return rowsUpdated > 0;
   }

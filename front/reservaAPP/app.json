@@ -46,6 +46,15 @@
         "projectId": "913357af-e666-4f63-92bb-2a7bbd9a05f8"
       }
     },
-    "owner": "gonzalo18"
+    "owner": "gonzalo18",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/913357af-e666-4f63-92bb-2a7bbd9a05f8",
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }
