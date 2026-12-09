@@ -36,15 +36,21 @@ interface TransporteConViajes {
 
 export default function ViajesPorTransporteScreen() {
   const { userInfo } = useAuth();
+
+  if (userInfo?.perfil !== "usuarioEmpresa") {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <ViajesPorTransporteScreenContenido />;
+}
+
+function ViajesPorTransporteScreenContenido() {
+  const { userInfo } = useAuth();
   const [busqueda, setBusqueda] = useState("");
   const [fechaDesde, setFechaDesde] = useState<Date | null>(null);
   const [fechaHasta, setFechaHasta] = useState<Date | null>(null);
   const [showDesde, setShowDesde] = useState(false);
   const [showHasta, setShowHasta] = useState(false);
 
-  if (userInfo?.perfil !== "usuarioEmpresa") {
-    return <Redirect href="/(tabs)" />;
-  }
 
   const fetchData = useCallback(
     () => obtenerViajesPorTransporteDeEmpresa(userInfo?.empresa_id),

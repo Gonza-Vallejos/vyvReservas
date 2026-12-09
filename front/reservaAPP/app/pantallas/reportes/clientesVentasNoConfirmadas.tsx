@@ -39,6 +39,12 @@ export default function ReservasSinVentaScreen() {
   if (userInfo?.perfil !== "usuarioEmpresa") {
     return <Redirect href="/(tabs)" />;
   }
+  return <ReservasSinVentaScreenContenido />;
+}
+
+function ReservasSinVentaScreenContenido() {
+  const { userInfo } = useAuth();
+
 
   const fetchData = useCallback(
     () => obtenerUsuariosConReservasSinVenta(userInfo?.empresa_id),

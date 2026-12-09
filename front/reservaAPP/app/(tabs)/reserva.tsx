@@ -116,6 +116,20 @@ const statusBadgeProps = (reserva: Reservation) => {
 
 export default function MisReservasScreen() {
   const { userInfo, isLoading: authLoading, isLoggedIn } = useAuth();
+  const isCliente =
+    !userInfo ||
+    userInfo.perfil === "usuarioCliente" ||
+    userInfo.perfil === "cliente" ||
+    userInfo.perfil_id === 2;
+
+  if (!authLoading && !isCliente) {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <MisReservasScreenContenido />;
+}
+
+function MisReservasScreenContenido() {
+  const { userInfo, isLoading: authLoading, isLoggedIn } = useAuth();
   const [reservas, setReservas] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -139,9 +153,6 @@ export default function MisReservasScreen() {
     userInfo.perfil === "cliente" ||
     userInfo.perfil_id === 2;
 
-  if (!authLoading && !isCliente) {
-    return <Redirect href="/(tabs)" />;
-  }
 
   const fetchReservas = useCallback(async () => {
     if (!userInfo?.id) {

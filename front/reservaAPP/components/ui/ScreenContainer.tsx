@@ -40,6 +40,7 @@ export default function ScreenContainer({
 }: ScreenContainerProps) {
   const primary = useThemeColor({}, "primary");
   const textSecondary = useThemeColor({}, "textSecondary");
+  const errorColor = useThemeColor({}, "error");
 
   if (loading && !refreshing) {
     return (
@@ -57,7 +58,7 @@ export default function ScreenContainer({
         <Ionicons
           name="alert-circle-outline"
           size={48}
-          color={useThemeColor({}, "error")}
+          color={errorColor}
         />
         <Text style={[styles.errorText, { color: textSecondary }]}>{error}</Text>
         {onRetry && (

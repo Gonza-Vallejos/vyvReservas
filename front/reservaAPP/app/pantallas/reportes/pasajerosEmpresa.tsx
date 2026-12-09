@@ -34,6 +34,12 @@ export default function PasajerosPorEmpresaScreen() {
   if (userInfo?.perfil !== "usuarioEmpresa") {
     return <Redirect href="/(tabs)" />;
   }
+  return <PasajerosPorEmpresaScreenContenido />;
+}
+
+function PasajerosPorEmpresaScreenContenido() {
+  const { userInfo } = useAuth();
+
 
   const fetchData = useCallback(
     () => obtenerPasajerosPorEmpresa(userInfo?.empresa_id),

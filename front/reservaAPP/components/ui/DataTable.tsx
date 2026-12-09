@@ -37,6 +37,7 @@ export default function DataTable<T>({
   const primary = useThemeColor({}, "primary");
   const surface = useThemeColor({}, "surface");
   const border = useThemeColor({}, "border");
+  const textColor = useThemeColor({}, "text");
 
   if (data.length === 0) {
     return (
@@ -62,7 +63,7 @@ export default function DataTable<T>({
         {isHeader ? (
           <Text style={[styles.headerText, { color: primary }]}>{column.label}</Text>
         ) : typeof content === "string" || typeof content === "number" ? (
-          <Text style={[styles.cellText, { color: useThemeColor({}, "text") }]}>
+          <Text style={[styles.cellText, { color: textColor }]}>
             {content}
           </Text>
         ) : (

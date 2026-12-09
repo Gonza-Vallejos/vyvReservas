@@ -57,6 +57,12 @@ export default function UsuariosScreen() {
   if (userInfo?.perfil !== "usuarioAdministrador") {
     return <Redirect href="/(tabs)" />;
   }
+  return <UsuariosScreenContenido />;
+}
+
+function UsuariosScreenContenido() {
+  const { logout, userInfo } = useAuth();
+
 
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [usuariosFiltrados, setUsuariosFiltrados] = useState<Usuario[]>([]);

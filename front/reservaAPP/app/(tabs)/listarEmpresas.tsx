@@ -38,6 +38,12 @@ export default function EmpresaScreen() {
   if (userInfo?.perfil !== "usuarioAdministrador") {
     return <Redirect href="/(tabs)" />;
   }
+  return <EmpresaScreenContenido />;
+}
+
+function EmpresaScreenContenido() {
+  const { logout, userInfo } = useAuth();
+
 
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [cargando, setCargando] = useState(true);

@@ -48,6 +48,8 @@ export default function TripCard({ trip, onSelect }: TripCardProps) {
   const text = useThemeColor({}, "text");
   const textSecondary = useThemeColor({}, "textSecondary");
   const surfaceElevated = useThemeColor({}, "surfaceElevated");
+  const errorColor = useThemeColor({}, "error");
+  const successColor = useThemeColor({}, "success");
 
   const fecha = new Date(fechaViaje);
   const fechaLabel = isNaN(fecha.getTime())
@@ -149,7 +151,7 @@ export default function TripCard({ trip, onSelect }: TripCardProps) {
           </Text>
         </View>
         <Badge variant={disponibilidadBaja ? "error" : "success"}>
-          <Ionicons name="people-outline" size={12} color={disponibilidadBaja ? useThemeColor({}, "error") : useThemeColor({}, "success")} />
+          <Ionicons name="people-outline" size={12} color={disponibilidadBaja ? errorColor : successColor} />
           {" "}{cantPasajeros} lugares
         </Badge>
       </View>

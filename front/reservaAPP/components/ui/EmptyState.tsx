@@ -26,6 +26,7 @@ export default function EmptyState({
   const text = useThemeColor({}, "text");
   const textSecondary = useThemeColor({}, "textSecondary");
   const textMuted = useThemeColor({}, "textMuted");
+  const primary = useThemeColor({}, "primary");
 
   return (
     <View
@@ -33,11 +34,11 @@ export default function EmptyState({
       accessibilityRole="text"
       accessibilityLiveRegion="polite"
     >
-      <View style={[styles.iconCircle, { backgroundColor: `${useThemeColor({}, "primary")}12` }]}>
+      <View style={[styles.iconCircle, { backgroundColor: `${primary}12` }]}>
         <Ionicons
           name={icon}
           size={32}
-          color={useThemeColor({}, "primary")}
+          color={primary}
         />
       </View>
       <Text

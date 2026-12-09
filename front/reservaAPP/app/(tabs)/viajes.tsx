@@ -31,6 +31,20 @@ const formatISODate = (date: Date) => {
 };
 
 export default function ViajesScreen() {
+  const { userInfo } = useAuth();
+  const isCliente =
+    !userInfo ||
+    userInfo.perfil === "usuarioCliente" ||
+    userInfo.perfil === "cliente" ||
+    userInfo.perfil_id === 2;
+
+  if (!isCliente) {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <ViajesScreenContenido />;
+}
+
+function ViajesScreenContenido() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { userInfo } = useAuth();
@@ -59,9 +73,6 @@ export default function ViajesScreen() {
     userInfo.perfil === "cliente" ||
     userInfo.perfil_id === 2;
 
-  if (!isCliente) {
-    return <Redirect href="/(tabs)" />;
-  }
 
   const buscarViajes = useCallback(async (
     o: string = origen,

@@ -45,14 +45,6 @@ export default function ModificarPasajero() {
     }
   }, [isLoading, userInfo]);
 
-  if (isLoading || !userInfo) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
-      </View>
-    );
-  }
-
   useEffect(() => {
     const cargarDatos = async () => {
       try {
@@ -82,6 +74,14 @@ export default function ModificarPasajero() {
 
     cargarDatos();
   }, []);
+
+  if (isLoading || !userInfo) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#007AFF" />
+      </View>
+    );
+  }
 
   const handleChange = (campo: string, valor: string) => {
     setPasajero((prev) => ({ ...prev, [campo]: valor }));

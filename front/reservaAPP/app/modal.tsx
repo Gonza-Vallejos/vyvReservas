@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text, Pressable } from "react-native";
 import { useAuth } from "../context/AuthContext";
 
-const modal = () => {
+const ModalScreen = () => {
   const { logout } = useAuth();
 
   return (
@@ -22,4 +22,4 @@ const modal = () => {
   );
 };
 
-export default modal;
+export default ModalScreen;

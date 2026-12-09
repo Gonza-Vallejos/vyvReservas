@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { Slot, usePathname, useRouter } from "expo-router";
 import {
   View,
+  Text,
   Animated,
   Pressable,
   StyleSheet,
@@ -14,6 +15,28 @@ import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import Colors from "@/constants/Colors";
+
+/**
+ * Si una pantalla falla al dibujarse, en vez de cerrar la app muestra el error
+ * con un botón para reintentar (expo-router usa este export en toda la app).
+ */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24, backgroundColor: "#fff" }}>
+      <Ionicons name="alert-circle-outline" size={48} color="#dc2626" />
+      <Text style={{ fontSize: 18, fontWeight: "800", marginTop: 12, textAlign: "center", color: "#111" }}>
+        Algo salió mal en esta pantalla
+      </Text>
+      <Text style={{ fontSize: 13, color: "#555", marginTop: 8, textAlign: "center" }}>{error?.message}</Text>
+      <Pressable
+        onPress={retry}
+        style={{ marginTop: 20, backgroundColor: "#2563eb", paddingVertical: 12, paddingHorizontal: 24, borderRadius: 10 }}
+      >
+        <Text style={{ color: "#fff", fontWeight: "700" }}>Reintentar</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();

@@ -43,15 +43,21 @@ export interface RespuestaGananciaTotal {
 
 export default function GananciaTotalScreen() {
   const { userInfo } = useAuth();
+
+  if (userInfo?.perfil !== "usuarioEmpresa") {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <GananciaTotalScreenContenido />;
+}
+
+function GananciaTotalScreenContenido() {
+  const { userInfo } = useAuth();
   const [busqueda, setBusqueda] = useState("");
   const [fechaDesde, setFechaDesde] = useState<Date | null>(null);
   const [fechaHasta, setFechaHasta] = useState<Date | null>(null);
   const [showDesde, setShowDesde] = useState(false);
   const [showHasta, setShowHasta] = useState(false);
 
-  if (userInfo?.perfil !== "usuarioEmpresa") {
-    return <Redirect href="/(tabs)" />;
-  }
 
   const fetchData = useCallback(
     () => obtenerGananciaTotalPorEmpresa(userInfo?.empresa_id),

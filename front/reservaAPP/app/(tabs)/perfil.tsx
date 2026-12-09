@@ -411,7 +411,7 @@ export default function PerfilScreen() {
 
         <Card style={styles.logoutCard}>
           <View style={styles.cardTitleRow}>
-            <Ionicons name="log-out-outline" size={20} color={useThemeColor({}, "error")} />
+            <Ionicons name="log-out-outline" size={20} color={errorColor} />
             <Text style={[styles.cardTitle, { color: text }]} allowFontScaling>
               Cerrar sesión
             </Text>
@@ -425,7 +425,7 @@ export default function PerfilScreen() {
             onPress={handleLogout}
             icon="log-out-outline"
             iconPosition="left"
-            style={{ backgroundColor: useThemeColor({}, "error"), borderColor: useThemeColor({}, "error") }}
+            style={{ backgroundColor: errorColor, borderColor: errorColor }}
           >
             Cerrar sesión
           </Button>

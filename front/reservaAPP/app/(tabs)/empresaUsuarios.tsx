@@ -45,6 +45,12 @@ export default function UsuarioScreen() {
   ) {
     return <Redirect href="/(tabs)" />;
   }
+  return <UsuarioScreenContenido />;
+}
+
+function UsuarioScreenContenido() {
+  const { logout, userInfo } = useAuth();
+
 
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [usuariosFiltrados, setUsuariosFiltrados] = useState<Usuario[]>([]);

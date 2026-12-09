@@ -31,12 +31,7 @@ interface MedioTransporte {
 }
 
 const ListarTransportes = () => {
-  const [transportes, setTransportes] = useState<MedioTransporte[]>([]);
-  const [busqueda, setBusqueda] = useState("");
   const { logout, userInfo } = useAuth();
-  const navigation = useNavigation();
-
-  const esMostrador = userInfo?.perfil === "usuarioMostrador";
 
   if (
     !userInfo ||
@@ -44,6 +39,17 @@ const ListarTransportes = () => {
   ) {
     return <Redirect href="/(tabs)" />;
   }
+  return <ListarTransportesContenido />;
+};
+
+const ListarTransportesContenido = () => {
+  const [transportes, setTransportes] = useState<MedioTransporte[]>([]);
+  const [busqueda, setBusqueda] = useState("");
+  const { logout, userInfo } = useAuth();
+  const navigation = useNavigation();
+
+  const esMostrador = userInfo?.perfil === "usuarioMostrador";
+
 
   useEffect(() => {
     const fetchTransportes = async () => {

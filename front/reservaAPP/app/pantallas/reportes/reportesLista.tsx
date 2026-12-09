@@ -20,13 +20,19 @@ type RutaReporte =
   | "/pantallas/reportes/gananciaPorViaje";
 
 export default function ReportesScreen() {
-  const router = useRouter();
-  const { width } = useWindowDimensions();
   const { isLoading, userInfo } = useAuth();
 
   if (!isLoading && userInfo?.perfil !== "usuarioEmpresa") {
     return <Redirect href="/(tabs)" />;
   }
+  return <ReportesScreenContenido />;
+}
+
+function ReportesScreenContenido() {
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const { isLoading, userInfo } = useAuth();
+
 
   const botones: { texto: string; ruta: RutaReporte }[] = [
     { texto: "Pasajeros por Empresa", ruta: "/pantallas/reportes/pasajerosEmpresa" },
