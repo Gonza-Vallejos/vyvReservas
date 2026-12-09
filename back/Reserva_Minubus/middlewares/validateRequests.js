@@ -162,7 +162,16 @@ const geoLocalidad = [
   handleValidation,
 ];
 
+const eliminarCuenta = [
+  body("contrasenia")
+    .isString().withMessage("Ingresá tu contraseña para confirmar.")
+    .bail()
+    .isLength({ min: 1, max: 128 }).withMessage("Ingresá tu contraseña para confirmar."),
+  handleValidation,
+];
+
 module.exports = {
+  eliminarCuenta,
   geoBuscar,
   geoPunto,
   geoLocalidad,

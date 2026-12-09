@@ -37,6 +37,7 @@ const RegisterPage = () => {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from || null;
@@ -96,6 +97,8 @@ const RegisterPage = () => {
       next.contrasenia = 'La contraseña no cumple los requisitos';
     }
 
+    if (!aceptaTerminos) next.aceptaTerminos = 'Tenés que aceptar los términos y la política de privacidad';
+
     setErrors(next);
     return Object.keys(next).length === 0;
   };
@@ -109,6 +112,7 @@ const RegisterPage = () => {
       ...formData,
       dni: parseInt(formData.dni.toString().replace(/\D/g, ''), 10),
       telefono: formData.telefono.toString().replace(/\D/g, ''),
+      aceptaTerminos: true,
     };
 
     try {
@@ -270,6 +274,33 @@ const RegisterPage = () => {
               );
             })}
           </fieldset>
+
+          <div className="auth-terms">
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: '0.9rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={aceptaTerminos}
+                onChange={(e) => {
+                  setAceptaTerminos(e.target.checked);
+                  setErrors((prev) => ({ ...prev, aceptaTerminos: '' }));
+                }}
+                aria-invalid={Boolean(errors.aceptaTerminos)}
+                aria-describedby={errors.aceptaTerminos ? 'acepta-terminos-error' : undefined}
+                style={{ marginTop: 3 }}
+              />
+              <span>
+                Soy mayor de 18 años y acepto los{' '}
+                <Link to="/terminos" target="_blank" rel="noopener noreferrer" className="auth-link">términos y condiciones</Link>
+                {' '}y la{' '}
+                <Link to="/privacidad" target="_blank" rel="noopener noreferrer" className="auth-link">política de privacidad</Link>.
+              </span>
+            </label>
+            {errors.aceptaTerminos && (
+              <p id="acepta-terminos-error" role="alert" style={{ color: 'var(--color-danger, #dc2626)', fontSize: '0.85rem', margin: '6px 0 0' }}>
+                {errors.aceptaTerminos}
+              </p>
+            )}
+          </div>
 
           <Button
             type="submit"

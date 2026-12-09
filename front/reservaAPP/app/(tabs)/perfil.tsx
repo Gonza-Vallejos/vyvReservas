@@ -19,6 +19,10 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import InputField from "@/components/ui/InputField";
 import Badge from "@/components/ui/Badge";
+import { eliminarCuenta } from "../../services/authService";
+import { abrirEnlace, URL_ELIMINAR_CUENTA, URL_PRIVACIDAD, URL_TERMINOS } from "../../constants/legal";
+
+const PERFILES_STAFF = ["usuarioEmpresa", "usuarioAdministrador", "usuarioMostrador", "usuarioChofer"];
 
 const roleLabel = (perfil?: string) => {
   switch (perfil) {
@@ -63,6 +67,11 @@ export default function PerfilScreen() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingUser, setLoadingUser] = useState(false);
+  const [borrando, setBorrando] = useState(false);
+  const [contraseniaBaja, setContraseniaBaja] = useState("");
+  const [errorBaja, setErrorBaja] = useState("");
+  const [eliminando, setEliminando] = useState(false);
+  const esCliente = !PERFILES_STAFF.includes(userInfo?.perfil);
 
   const text = useThemeColor({}, "text");
   const textSecondary = useThemeColor({}, "textSecondary");
@@ -71,6 +80,7 @@ export default function PerfilScreen() {
   const success = useThemeColor({}, "success");
   const background = useThemeColor({}, "background");
   const surfaceElevated = useThemeColor({}, "surfaceElevated");
+  const errorColor = useThemeColor({}, "error");
 
   useEffect(() => {
     if (!userInfo?.id || isEditing) return;
@@ -182,6 +192,27 @@ export default function PerfilScreen() {
       // El redirect a /login lo maneja TabLayout cuando isLoggedIn pasa a false.
     } catch (err) {
       console.warn("Error al cerrar sesión:", err);
+    }
+  };
+
+  const confirmarEliminacion = async () => {
+    if (!contraseniaBaja) {
+      setErrorBaja("Ingresá tu contraseña para confirmar");
+      return;
+    }
+    setEliminando(true);
+    setErrorBaja("");
+    try {
+      await eliminarCuenta(contraseniaBaja);
+      setContraseniaBaja("");
+      if (Platform.OS === "web") window.alert("Tu cuenta fue eliminada.");
+      else Alert.alert("Cuenta eliminada", "Tu cuenta y tus datos fueron eliminados.");
+      await logout();
+    } catch (err: any) {
+      const data = err?.response?.data;
+      setErrorBaja(data?.errors?.[0]?.msg || data?.message || "No se pudo eliminar la cuenta");
+    } finally {
+      setEliminando(false);
     }
   };
 
@@ -399,6 +430,85 @@ export default function PerfilScreen() {
             Cerrar sesión
           </Button>
         </Card>
+
+        <Card style={styles.logoutCard}>
+          <View style={styles.cardTitleRow}>
+            <Ionicons name="trash-outline" size={20} color={errorColor} />
+            <Text style={[styles.cardTitle, { color: text }]} allowFontScaling>
+              Eliminar mi cuenta
+            </Text>
+          </View>
+          {!esCliente ? (
+            <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
+              Las cuentas de empresa, chofer y mostrador se dan de baja pidiéndolo a la empresa o al soporte.
+            </Text>
+          ) : !borrando ? (
+            <>
+              <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
+                Borra tus datos personales y los de los pasajeros de tus reservas. No se puede deshacer.{" "}
+                <Text style={{ color: primary }} onPress={() => abrirEnlace(URL_ELIMINAR_CUENTA)}>
+                  Más información
+                </Text>
+              </Text>
+              <Button variant="secondary" size="md" onPress={() => setBorrando(true)} icon="trash-outline" iconPosition="left">
+                Eliminar mi cuenta
+              </Button>
+            </>
+          ) : (
+            <>
+              <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
+                Ingresá tu contraseña para confirmar. Tu cuenta y tus datos se van a borrar definitivamente.
+              </Text>
+              <InputField
+                label="Contraseña"
+                value={contraseniaBaja}
+                onChangeText={(v) => {
+                  setContraseniaBaja(v);
+                  setErrorBaja("");
+                }}
+                isPassword
+                autoCapitalize="none"
+                editable={!eliminando}
+                error={errorBaja}
+                icon="lock-closed-outline"
+              />
+              <View style={styles.cardActions}>
+                <Button
+                  variant="ghost"
+                  size="md"
+                  onPress={() => {
+                    setBorrando(false);
+                    setContraseniaBaja("");
+                    setErrorBaja("");
+                  }}
+                  disabled={eliminando}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  variant="primary"
+                  size="md"
+                  onPress={confirmarEliminacion}
+                  loading={eliminando}
+                  disabled={eliminando}
+                  style={{ backgroundColor: errorColor, borderColor: errorColor }}
+                >
+                  Eliminar definitivamente
+                </Button>
+              </View>
+            </>
+          )}
+        </Card>
+
+        <View style={styles.legalLinks}>
+          <Text style={[styles.note, { color: textMuted }]} onPress={() => abrirEnlace(URL_TERMINOS)}>
+            Términos y condiciones
+          </Text>
+          <Text style={[styles.note, { color: textMuted }]}>·</Text>
+          <Text style={[styles.note, { color: textMuted }]} onPress={() => abrirEnlace(URL_PRIVACIDAD)}>
+            Política de privacidad
+          </Text>
+        </View>
       </ScrollView>
     </ScreenContainer>
   );
@@ -513,6 +623,11 @@ const styles = StyleSheet.create({
   },
   quickLinkText: {
     fontSize: 15,
+  },
+  legalLinks: {
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 8,
   },
   logoutCard: {
     borderWidth: 1,

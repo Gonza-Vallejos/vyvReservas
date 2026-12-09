@@ -70,6 +70,9 @@ const validarUsuario = [
       return true;
     }),
   passwordRule("contrasenia"),
+  body("aceptaTerminos")
+    .custom((v) => v === true || v === "true")
+    .withMessage("Tenés que aceptar los términos y condiciones y la política de privacidad."),
   handleValidation,
 ];
 

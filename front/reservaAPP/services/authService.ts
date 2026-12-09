@@ -31,3 +31,9 @@ export const reenviarVerificacion = async (email: string) => {
   const response = await apiClient.post("/auth/reenviar-verificacion", { email });
   return response.data;
 };
+
+/** Elimina la cuenta del usuario logueado (solo clientes). Pide la contraseña para confirmar. */
+export const eliminarCuenta = async (contrasenia: string) => {
+  const response = await apiClient.delete("/auth/cuenta", { data: { contrasenia } });
+  return response.data;
+};

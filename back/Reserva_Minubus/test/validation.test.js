@@ -44,6 +44,8 @@ const invalidos = [
   ["más de 60 pasajeros", "POST", "/api/v1/reservas", "CLIENTE_A", { viajes_id: 200, personas: Array.from({ length: 61 }, (_, i) => ({ ...persona, dni: 1000 + i })) }],
   ["DNI duplicado en la reserva", "POST", "/api/v1/reservas", "CLIENTE_A", { viajes_id: 200, personas: [persona, persona] }],
   ["registro sin contraseña", "POST", "/api/v1/usuarios", null, { nombre: "A", apellido: "B", dni: 1, telefono: "3794000000", email: "a@b.com", usuario: "abcd" }],
+  ["registro sin aceptar términos", "POST", "/api/v1/usuarios", null, { nombre: "Ana", apellido: "Paz", dni: 30111222, telefono: "3794000000", email: "ana@b.com", usuario: "anapaz", contrasenia: "Abcdef1!" }],
+  ["registro con aceptaTerminos=false", "POST", "/api/v1/usuarios", null, { nombre: "Ana", apellido: "Paz", dni: 30111222, telefono: "3794000000", email: "ana@b.com", usuario: "anapaz", contrasenia: "Abcdef1!", aceptaTerminos: false }],
   ["empleado con perfil inválido", "POST", "/api/v1/empresas/1/empleados", "EMPRESA_1", { nombre: "A", apellido: "B", dni: 1, email: "a@b.com", perfil_id: 1, contrasenia: "Abcdef1!" }],
 ];
 for (const [desc, method, url, who, body] of invalidos) {

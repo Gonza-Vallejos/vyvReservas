@@ -3,6 +3,7 @@ const { Usuario, UsuarioEmpresa, Empresa } = require("../models");
 const bcrypt = require("bcrypt");
 const authService = require("./authService");
 const { PROFILES } = require("../utils/constants");
+const { TERMINOS_VERSION } = require("../utils/legal");
 const { NotFoundError, AuthorizationError } = require("../utils/AppError");
 
 class UsuarioService {
@@ -64,6 +65,9 @@ class UsuarioService {
       perfil_id: PROFILES.CLIENTE,
       verificado: false,
       tokenVerificacion: tokenHash,
+      // Consentimiento: el validador exige aceptaTerminos === true.
+      terminosVersion: TERMINOS_VERSION,
+      terminosAceptadosEn: new Date(),
     });
 
     await authService.sendVerificationEmail(nuevoUsuario.email, tokenVerificacion);
