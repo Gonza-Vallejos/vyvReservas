@@ -288,6 +288,11 @@ const BookingPage = () => {
         dni: parseInt(p.dni, 10),
         ubicacionOrigen: p.ubicacionOrigen.trim() || trip.origenLocalidad,
         ubicacionDestino: p.ubicacionDestino.trim() || trip.destinoLocalidad,
+        // Punto exacto si lo eligió de las sugerencias o en el mapa.
+        origenLat: p.origenCoords?.lat ?? null,
+        origenLng: p.origenCoords?.lng ?? null,
+        destinoLat: p.destinoCoords?.lat ?? null,
+        destinoLng: p.destinoCoords?.lng ?? null,
         numeroAsiento: Number(p.seatNumber),
       }));
 
@@ -452,6 +457,8 @@ const BookingPage = () => {
                   onChange={(field, val) => handlePassengerChange(p.seatNumber, field, val)}
                   showAutofill={index === 0}
                   onAutofill={handleAutofillFirst}
+                  origenLocalidad={trip?.origenLocalidad}
+                  destinoLocalidad={trip?.destinoLocalidad}
                 />
               ))}
 

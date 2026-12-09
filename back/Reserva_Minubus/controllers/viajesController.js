@@ -1,4 +1,5 @@
 const viajesService = require("../services/viajesService");
+const recorridoService = require("../services/recorridoService");
 const { sendSuccess, sendError, sendList } = require("../utils/responseHandler");
 const { parsePagination } = require("../utils/pagination");
 const appLogger = require("../utils/logger");
@@ -137,5 +138,15 @@ exports.obtenerAsientosOcupados = async (req, res) => {
     sendSuccess(res, asientos);
   } catch (error) {
     sendError(res, "Error al obtener asientos ocupados", 500, error);
+  }
+};
+
+/** GET /api/v1/viajes/:id/recorrido — orden de subidas y bajadas con el trazado. */
+exports.obtenerRecorrido = async (req, res) => {
+  try {
+    sendSuccess(res, await recorridoService.getRecorrido(req.params.id));
+  } catch (error) {
+    if (error.statusCode === 404 || error.status === 404) return sendError(res, "Viaje no encontrado", 404);
+    sendError(res, "Error al calcular el recorrido", 500, error);
   }
 };

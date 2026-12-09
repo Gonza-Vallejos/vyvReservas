@@ -60,6 +60,11 @@ const validarActualizacionPasajero = [
     .notEmpty()
     .withMessage("La ubicación de origen es requerida."),
 
+  body("origenLat").optional({ values: "null" }).isFloat({ min: -90, max: 90 }).withMessage("Latitud de subida inválida.").toFloat(),
+  body("origenLng").optional({ values: "null" }).isFloat({ min: -180, max: 180 }).withMessage("Longitud de subida inválida.").toFloat(),
+  body("destinoLat").optional({ values: "null" }).isFloat({ min: -90, max: 90 }).withMessage("Latitud de bajada inválida.").toFloat(),
+  body("destinoLng").optional({ values: "null" }).isFloat({ min: -180, max: 180 }).withMessage("Longitud de bajada inválida.").toFloat(),
+
   body("ubicacionDestino")
     .isString().withMessage("La ubicación de destino debe ser texto.")
     .bail()

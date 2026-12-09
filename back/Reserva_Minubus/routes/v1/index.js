@@ -25,12 +25,13 @@ const pagoController = require("../../controllers/pagoController");
 const ventasController = require("../../controllers/ventasController");
 const reportesController = require("../../controllers/reportesController");
 const ubicacionController = require("../../controllers/ubicacionController");
+const geoController = require("../../controllers/geoController");
 
 const { autenticarToken, permitirPerfiles, PROFILES } = require("../../middlewares/authMiddleware");
 const AC = require("../../middlewares/accessControl");
 const V = require("../../middlewares/validateRequests");
 const { validateIdParams } = require("../../middlewares/validate");
-const { authLimiter, emailLimiter, paymentLimiter } = require("../../middlewares/rateLimiters");
+const { authLimiter, emailLimiter, paymentLimiter, geoLimiter } = require("../../middlewares/rateLimiters");
 
 const validateUsuario = require("../../middlewares/validateUsuario");
 const validateUpdateUsuario = require("../../middlewares/validateUpdateUsuario");
@@ -186,6 +187,7 @@ viajes.put("/:id", auth, roles(EMPRESA, MOSTRADOR), AC.requireViajeAccess(), val
 viajes.delete("/:id", auth, roles(EMPRESA, MOSTRADOR), AC.requireViajeAccess(), viajesController.eliminarViajes);
 viajes.get("/:id/asientos", auth, roles(...TODOS), viajesController.obtenerAsientosOcupados);
 viajes.get("/:id/pasajeros", auth, roles(ADMIN, ...STAFF), AC.requireViajeAccess(), reservaController.listarPasajerosPorViaje);
+viajes.get("/:id/recorrido", auth, roles(ADMIN, ...STAFF), AC.requireViajeAccess(), viajesController.obtenerRecorrido);
 viajes.get("/:id/reservas", auth, roles(ADMIN, EMPRESA, MOSTRADOR), AC.requireViajeAccess(), reservaController.listarReservasPorViaje);
 validateIdParams(viajes, ["id"]);
 router.use("/viajes", viajes);
@@ -240,5 +242,13 @@ ubicaciones.get("/localidades", ubicacionController.obtenerLocalidades);
 ubicaciones.get("/localidades/:id", ubicacionController.obtenerLocalidadesId);
 validateIdParams(ubicaciones, ["id"]);
 router.use("/ubicaciones", ubicaciones);
+
+/* ============================ GEO (mapas) ========================= */
+// Sugerencias de calles y puntos del mapa (OpenStreetMap). Requiere sesión.
+const geo = express.Router();
+geo.get("/buscar", auth, V.geoBuscar, geoController.buscar);
+geo.get("/reverse", auth, V.geoPunto, geoController.reverse);
+geo.get("/localidad", auth, V.geoLocalidad, geoController.localidad);
+router.use("/geo", geoLimiter, geo);
 
 module.exports = router;

@@ -14,6 +14,8 @@ const pagoService = require("../services/pagoService");
 const viajesService = require("../services/viajesService");
 const reportesService = require("../services/reportesService");
 const cobrosService = require("../services/cobrosService");
+const recorridoService = require("../services/recorridoService");
+const geoService = require("../services/geoService");
 
 let ultimaReserva = null;
 reservaService.getById = async (id) => ({ id: Number(id) });
@@ -31,6 +33,9 @@ pagoService.procesarWebhook = async () => ({});
 viajesService.getByChofer = async () => [];
 viajesService.getAvailable = async () => [];
 reportesService.getGananciaTotal = async () => ({ totalGanancia: 0 });
+recorridoService.getRecorrido = async (id) => ({ viaje: { id: Number(id) }, paradas: [] });
+let ultimaBusquedaGeo = null;
+geoService.buscar = async (q, opciones) => { ultimaBusquedaGeo = { q, ...opciones }; return [{ direccion: "Junín 1200", lat: -27.47, lng: -58.83 }]; };
 let ultimoFiltroCobros = null;
 cobrosService.listar = async (filtro) => {
   ultimoFiltroCobros = filtro;
@@ -84,6 +89,12 @@ const casos = [
   ["cliente NO ve reservas de un viaje", "GET", "/api/v1/viajes/200/reservas", "CLIENTE_A", 403],
   ["empresa NO ve pasajeros de otra empresa", "GET", "/api/v1/empresas/2/reportes/pasajeros", "EMPRESA_1", 403],
   ["cliente NO ve reportes", "GET", "/api/v1/empresas/1/reportes/viajes-mas-reservados", "CLIENTE_A", 403],
+  // Recorrido del viaje
+  ["chofer ve el recorrido de un viaje de su empresa", "GET", "/api/v1/viajes/200/recorrido", "CHOFER_1", 200],
+  ["empresa ve el recorrido de SU viaje", "GET", "/api/v1/viajes/200/recorrido", "EMPRESA_1", 200],
+  ["empresa NO ve el recorrido de un viaje ajeno", "GET", "/api/v1/viajes/201/recorrido", "EMPRESA_1", 403],
+  ["cliente NO ve recorridos", "GET", "/api/v1/viajes/200/recorrido", "CLIENTE_A", 403],
+  ["admin ve cualquier recorrido", "GET", "/api/v1/viajes/201/recorrido", "ADMIN", 200],
 ];
 
 for (const [desc, method, url, who, esperado, body] of casos) {
@@ -201,4 +212,17 @@ test("GET /api/v1/pagos: admin filtra por empresa; la empresa ve solo lo suyo", 
     const res = await api.request("GET", `/api/v1/pagos?${q}`, { token: TOKENS.ADMIN });
     assert.equal(res.status, 400, q);
   }
+});
+
+test("GET /api/v1/geo/buscar: pide sesión y valida el texto", async () => {
+  const sinSesion = await api.request("GET", "/api/v1/geo/buscar?q=junin");
+  assert.equal(sinSesion.status, 401);
+  const corto = await api.request("GET", "/api/v1/geo/buscar?q=ju", { token: TOKENS.CLIENTE_A });
+  assert.equal(corto.status, 400);
+  const ok = await api.request("GET", "/api/v1/geo/buscar?q=junin%201200&cerca=Corrientes", { token: TOKENS.CLIENTE_A });
+  assert.equal(ok.status, 200, ok.text);
+  assert.deepEqual(ultimaBusquedaGeo, { q: "junin 1200", cerca: "Corrientes" });
+  assert.equal(ok.json.data[0].direccion, "Junín 1200");
+  const malPunto = await api.request("GET", "/api/v1/geo/reverse?lat=200&lng=0", { token: TOKENS.CLIENTE_A });
+  assert.equal(malPunto.status, 400);
 });

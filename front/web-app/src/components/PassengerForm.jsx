@@ -1,7 +1,8 @@
 import { User, CreditCard, Navigation, Flag } from 'lucide-react';
 import InputField from './ui/InputField';
+import AddressAutocomplete from './maps/AddressAutocomplete';
 
-const PassengerForm = ({ passenger, errors = {}, onChange, showAutofill = false, onAutofill }) => {
+const PassengerForm = ({ passenger, errors = {}, onChange, showAutofill = false, onAutofill, origenLocalidad, destinoLocalidad }) => {
   return (
     <fieldset className="passenger-form">
       <legend className="passenger-form__legend">
@@ -59,28 +60,36 @@ const PassengerForm = ({ passenger, errors = {}, onChange, showAutofill = false,
           autoComplete="off"
         />
 
-        <InputField
+        <AddressAutocomplete
           id={`subida-${passenger.seatNumber}`}
           label="Punto de subida"
-          placeholder="¿Dónde te buscamos?"
+          placeholder={`¿Dónde te buscamos en ${origenLocalidad || 'el origen'}?`}
           value={passenger.ubicacionOrigen}
-          onChange={(e) => onChange('ubicacionOrigen', e.target.value)}
+          coords={passenger.origenCoords}
+          localidad={origenLocalidad}
+          onChange={({ texto, lat, lng }) => {
+            onChange('ubicacionOrigen', texto);
+            onChange('origenCoords', lat != null && lng != null ? { lat, lng } : null);
+          }}
           icon={Navigation}
           error={errors.ubicacionOrigen}
           required
-          autoComplete="off"
         />
 
-        <InputField
+        <AddressAutocomplete
           id={`bajada-${passenger.seatNumber}`}
           label="Punto de bajada"
-          placeholder="¿Dónde te dejamos?"
+          placeholder={`¿Dónde te dejamos en ${destinoLocalidad || 'el destino'}?`}
           value={passenger.ubicacionDestino}
-          onChange={(e) => onChange('ubicacionDestino', e.target.value)}
+          coords={passenger.destinoCoords}
+          localidad={destinoLocalidad}
+          onChange={({ texto, lat, lng }) => {
+            onChange('ubicacionDestino', texto);
+            onChange('destinoCoords', lat != null && lng != null ? { lat, lng } : null);
+          }}
           icon={Flag}
           error={errors.ubicacionDestino}
           required
-          autoComplete="off"
         />
       </div>
     </fieldset>

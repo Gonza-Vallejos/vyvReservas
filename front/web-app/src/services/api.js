@@ -67,6 +67,8 @@ export const viajeService = {
   listarDisponibles: (origen, destino, fecha) => api.get('/viajes/disponibles', { params: { origen, destino, fecha, limit: 100 } }),
   obtenerLocalidades: () => api.get('/ubicaciones/localidades'),
   obtenerPorId: (id) => api.get(`/viajes/${id}`),
+  // Orden de subidas y bajadas con el trazado del recorrido.
+  obtenerRecorrido: (id) => api.get(`/viajes/${id}/recorrido`),
   obtenerPorEmpresa: (empresaId) => api.get(`/empresas/${empresaId}/viajes`, TODO),
   obtenerPorChofer: (usuarioId) => api.get(`/usuarios/${usuarioId}/viajes`),
   obtenerAsientosOcupados: (id) => api.get(`/viajes/${id}/asientos`),
@@ -119,6 +121,13 @@ export const pagoService = {
   obtenerUrlOAuth: (empresaId) => api.get(`/empresas/${empresaId}/mercado-pago/oauth-url`),
   vincularMercadoPago: (empresaId, data) => api.put(`/empresas/${empresaId}/mercado-pago`, data),
   desvincularMercadoPago: (empresaId) => api.delete(`/empresas/${empresaId}/mercado-pago`),
+};
+
+// Direcciones y mapas (OpenStreetMap, a través del backend).
+export const geoService = {
+  buscar: (q, cerca, config = {}) => api.get('/geo/buscar', { params: { q, cerca: cerca || undefined }, ...config }),
+  direccionDePunto: (lat, lng) => api.get('/geo/reverse', { params: { lat, lng } }),
+  centroDeLocalidad: (nombre) => api.get('/geo/localidad', { params: { nombre } }),
 };
 
 export default api;

@@ -1,5 +1,6 @@
 "use strict";
 const { Model } = require("sequelize");
+const { decimalField } = require("./types/decimal");
 module.exports = (sequelize, DataTypes) => {
   class Pasajeros extends Model {
     static associate(models) {
@@ -33,6 +34,11 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.STRING,
         allowNull: false,
       },
+      // Coordenadas de subida y bajada (opcionales; ver migración 20261209120000).
+      origenLat: decimalField(DataTypes, "origenLat", { precision: 9, scale: 6, allowNull: true }),
+      origenLng: decimalField(DataTypes, "origenLng", { precision: 9, scale: 6, allowNull: true }),
+      destinoLat: decimalField(DataTypes, "destinoLat", { precision: 9, scale: 6, allowNull: true }),
+      destinoLng: decimalField(DataTypes, "destinoLng", { precision: 9, scale: 6, allowNull: true }),
       reserva_id: {
         type: DataTypes.INTEGER,
         allowNull: false,

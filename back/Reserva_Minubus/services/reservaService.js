@@ -4,6 +4,18 @@ const { Op } = require("sequelize");
 const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError } = require("../utils/AppError");
 const emailService = require("./emailService");
 
+// Par lat/lng válido o null (las dos o ninguna).
+const parCoordenadas = (lat, lng) => {
+  const a = lat === null || lat === undefined || lat === "" ? NaN : Number(lat);
+  const b = lng === null || lng === undefined || lng === "" ? NaN : Number(lng);
+  return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 ? [a, b] : [null, null];
+};
+const coordenadasDe = (p) => {
+  const [origenLat, origenLng] = parCoordenadas(p.origenLat, p.origenLng);
+  const [destinoLat, destinoLng] = parCoordenadas(p.destinoLat, p.destinoLng);
+  return { origenLat, origenLng, destinoLat, destinoLng };
+};
+
 // Lo que necesita un listado de reservas para mostrarse: viaje (con unidad y empresa),
 // cliente, pasajeros activos y si está paga.
 const includeListadoReservas = () => [
@@ -305,6 +317,7 @@ class ReservaService {
           dni: parseInt(p.dni, 10),
           ubicacionOrigen: p.ubicacionOrigen,
           ubicacionDestino: p.ubicacionDestino,
+          ...coordenadasDe(p),
           reserva_id: nuevaReserva.id,
           numeroAsiento: asientosAsignados[index],
           eliminado: "no"
@@ -352,6 +365,8 @@ class ReservaService {
       dni: parseInt(data.dni, 10),
       ubicacionOrigen: String(data.ubicacionOrigen).trim(),
       ubicacionDestino: String(data.ubicacionDestino).trim(),
+      // Si cambió la dirección sin un punto nuevo, las coordenadas viejas ya no sirven.
+      ...coordenadasDe(data),
     };
     const [rowsUpdated] = await Pasajeros.update(changes, {
       where: { id, eliminado: "no" }
