@@ -99,6 +99,8 @@ const authR = express.Router();
 authR.post("/login", authLimiter, V.login, authController.login);
 authR.post("/logout", authController.logout);
 authR.get("/me", auth, authController.currentSession);
+// Eliminar la cuenta propia (anonimiza los datos). Límite de intentos por la contraseña.
+authR.delete("/cuenta", auth, authLimiter, V.eliminarCuenta, authController.eliminarCuenta);
 authR.get("/verificar/:token", V.tokenVerificacion, authController.verificarEmail);
 authR.post("/recuperar-contrasenia", emailLimiter, V.recuperarContrasenia, authController.solicitarRecuperacion);
 authR.post("/resetear-contrasenia/:token", authLimiter, validateResetContrasenia, authController.resetearContrasenia);

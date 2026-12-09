@@ -61,13 +61,19 @@ interface DataComprobante extends VentaDetalleGeneral {
 }
 
 export default function DetalleVenta() {
-  const { id } = useLocalSearchParams();
-  const router = useRouter();
   const { isLoading, userInfo } = useAuth();
 
   if (!isLoading && !userInfo) {
     return <Redirect href="/login" />;
   }
+  return <DetalleVentaContenido />;
+}
+
+function DetalleVentaContenido() {
+  const { id } = useLocalSearchParams();
+  const router = useRouter();
+  const { isLoading, userInfo } = useAuth();
+
 
   const fetchData = useCallback(async () => {
     if (!userInfo?.id) throw new Error("Usuario no autenticado");

@@ -39,14 +39,20 @@ interface Viaje {
 }
 
 const ChoferReserva = () => {
+  const { logout, userInfo } = useAuth();
+
+  if (userInfo?.perfil !== "usuarioChofer") {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <ChoferReservaContenido />;
+};
+
+const ChoferReservaContenido = () => {
   const [viajes, setViajes] = useState<Viaje[]>([]);
   const [loading, setLoading] = useState(true);
   const { logout, userInfo } = useAuth();
   const router = useRouter();
 
-  if (userInfo?.perfil !== "usuarioChofer") {
-    return <Redirect href="/(tabs)" />;
-  }
 
   useEffect(() => {
     const fetchViajes = async () => {

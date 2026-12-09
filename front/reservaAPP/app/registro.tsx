@@ -17,6 +17,7 @@ import {
 import { useRouter } from "expo-router";
 import { registrarUsuario } from "../services/authService";
 import { Ionicons } from "@expo/vector-icons";
+import { abrirEnlace, URL_PRIVACIDAD, URL_TERMINOS } from "../constants/legal";
 
 // Definir el tipo para los errores
 type Errores = {
@@ -27,6 +28,7 @@ type Errores = {
   email?: string;
   usuario?: string;
   contrasenia?: string;
+  aceptaTerminos?: string;
 };
 
 export default function RegistroScreen() {
@@ -44,6 +46,7 @@ export default function RegistroScreen() {
   const [cargando, setCargando] = useState(false);
   const [showPasswordInfo, setShowPasswordInfo] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [aceptaTerminos, setAceptaTerminos] = useState(false);
   const isDark = colorScheme === "dark";
 
   const handleRegistro = async () => {
@@ -56,6 +59,10 @@ export default function RegistroScreen() {
       setErrores({ dni: "El DNI es inválido o está vacío" });
       return;
     }
+    if (!aceptaTerminos) {
+      setErrores({ aceptaTerminos: "Tenés que aceptar los términos y la política de privacidad" });
+      return;
+    }
 
     const payload = {
       nombre: nombre.trim(),
@@ -65,6 +72,7 @@ export default function RegistroScreen() {
       email: emailLimpio,
       usuario: usuarioLimpio,
       contrasenia,
+      aceptaTerminos: true,
     };
 
     setCargando(true);
@@ -167,6 +175,18 @@ export default function RegistroScreen() {
     volverLink: {
       color: "#007AFF",
       fontWeight: "bold",
+    },
+    terminosFila: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      marginTop: 12,
+      marginBottom: 4,
+    },
+    terminosTexto: {
+      flex: 1,
+      fontSize: 14,
+      lineHeight: 20,
     },
     errorText: {
       color: "red",
@@ -441,6 +461,33 @@ export default function RegistroScreen() {
               </View>
             </View>
           </Modal>
+          <Pressable
+            style={styles.terminosFila}
+            onPress={() => {
+              setAceptaTerminos((v) => !v);
+              setErrores((prev) => ({ ...prev, aceptaTerminos: undefined }));
+            }}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: aceptaTerminos }}
+          >
+            <Ionicons
+              name={aceptaTerminos ? "checkbox" : "square-outline"}
+              size={22}
+              color={aceptaTerminos ? "#2563eb" : isDark ? "#ccc" : "#555"}
+            />
+            <Text style={[styles.terminosTexto, { color: isDark ? "#ddd" : "#333" }]}>
+              Soy mayor de 18 años y acepto los{" "}
+              <Text style={styles.volverLink} onPress={() => abrirEnlace(URL_TERMINOS)}>
+                términos y condiciones
+              </Text>{" "}
+              y la{" "}
+              <Text style={styles.volverLink} onPress={() => abrirEnlace(URL_PRIVACIDAD)}>
+                política de privacidad
+              </Text>
+              .
+            </Text>
+          </Pressable>
+          {errores.aceptaTerminos && <Text style={styles.errorText}>{errores.aceptaTerminos}</Text>}
            <Pressable
               style={styles.button}
               onPress={handleRegistro}

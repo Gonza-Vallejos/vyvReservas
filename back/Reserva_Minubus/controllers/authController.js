@@ -1,3 +1,4 @@
+const cuentaService = require('../services/cuentaService');
 const authService = require("../services/authService");
 const { sendSuccess, sendError } = require("../utils/responseHandler");
 const appLogger = require("../utils/logger");
@@ -147,4 +148,19 @@ exports.abrirApp = (req, res) => {
     deepLink: `minibus://resetear/${token}`,
     fallbackPath: `/resetear/${token}`,
   });
+};
+
+/**
+ * DELETE /api/v1/auth/cuenta — el usuario elimina su propia cuenta (pide la contraseña).
+ * Anonimiza sus datos, cierra la sesión y la invalida.
+ */
+exports.eliminarCuenta = async (req, res) => {
+  try {
+    await cuentaService.eliminarCuentaPropia(req.usuario.id, req.body.contrasenia);
+    clearSessionCookie(res);
+    return sendSuccess(res, null, 'Tu cuenta fue eliminada');
+  } catch (error) {
+    if (error.status && error.status < 500) return sendError(res, error.message, error.status, error);
+    return sendError(res, 'No se pudo eliminar la cuenta', 500, error);
+  }
 };

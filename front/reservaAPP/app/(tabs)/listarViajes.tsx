@@ -46,6 +46,18 @@ interface Viaje {
 }
 
 const ViajesEmpresa = () => {
+  const { logout, userInfo } = useAuth();
+
+  if (
+    !userInfo ||
+    !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)
+  ) {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <ViajesEmpresaContenido />;
+};
+
+const ViajesEmpresaContenido = () => {
   const [viajes, setViajes] = useState<Viaje[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -64,12 +76,6 @@ const ViajesEmpresa = () => {
 
   const esMostrador = userInfo?.perfil === "usuarioMostrador";
 
-  if (
-    !userInfo ||
-    !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)
-  ) {
-    return <Redirect href="/(tabs)" />;
-  }
   console.log("ver userinfo listar viajes", userInfo);
   useEffect(() => {
     const fetchViajes = async () => {

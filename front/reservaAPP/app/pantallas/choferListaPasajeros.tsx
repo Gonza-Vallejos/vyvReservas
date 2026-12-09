@@ -34,8 +34,6 @@ const EstadoAsiento = ({ tieneVenta }: { tieneVenta?: boolean }) => (
 );
 
 export default function ChoferListaPasajeros() {
-  const { id, origen, destino } = useLocalSearchParams();
-  const router = useRouter();
   const { isLoading, userInfo } = useAuth();
 
   if (
@@ -46,6 +44,14 @@ export default function ChoferListaPasajeros() {
   ) {
     return <Redirect href="/(tabs)" />;
   }
+  return <ChoferListaPasajerosContenido />;
+}
+
+function ChoferListaPasajerosContenido() {
+  const { id, origen, destino } = useLocalSearchParams();
+  const router = useRouter();
+  const { isLoading, userInfo } = useAuth();
+
 
   const fetchPasajeros = useCallback(async () => {
     const data = await listarPasajeroPorViaje(Number(id));

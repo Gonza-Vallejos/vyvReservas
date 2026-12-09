@@ -18,6 +18,10 @@ import DashboardPage from './pages/DashboardPage';
 import ChoferDashboardPage from './pages/ChoferDashboardPage';
 import MyReservationsPage from './pages/MyReservationsPage';
 import ProfilePage from './pages/ProfilePage';
+import PrivacidadPage from './pages/legal/PrivacidadPage';
+import TerminosPage from './pages/legal/TerminosPage';
+import EliminarCuentaPage from './pages/legal/EliminarCuentaPage';
+import SiteFooter from './components/SiteFooter';
 import MinibusLoader from './components/MinibusLoader';
 import { viajeService } from './services/api';
 import { PROFILES } from './constants/profiles';
@@ -377,8 +381,12 @@ function App() {
               <Route path="/chofer" element={<ChoferDashboardPage />} />
               <Route path="/mis-reservas" element={<MyReservationsPage />} />
               <Route path="/perfil" element={<ProfilePage />} />
+              <Route path="/privacidad" element={<PrivacidadPage />} />
+              <Route path="/terminos" element={<TerminosPage />} />
+              <Route path="/eliminar-cuenta" element={<EliminarCuentaPage />} />
             </Routes>
           </main>
+          <SiteFooter />
         </div>
       </Router>
     </AuthProvider>

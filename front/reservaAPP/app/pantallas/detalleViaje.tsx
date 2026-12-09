@@ -51,6 +51,8 @@ export default function DetalleViajeScreen() {
   const textMuted = useThemeColor({}, "textMuted");
   const primary = useThemeColor({}, "primary");
   const errorColor = useThemeColor({}, "error");
+  const background = useThemeColor({}, "background");
+  const accent = useThemeColor({}, "accent");
   const success = useThemeColor({}, "success");
   const surfaceElevated = useThemeColor({}, "surfaceElevated");
 
@@ -97,7 +99,7 @@ export default function DetalleViajeScreen() {
 
   if (authLoading) {
     return (
-      <View style={[styles.loader, { backgroundColor: useThemeColor({}, "background") }]}>
+      <View style={[styles.loader, { backgroundColor: background }]}>
         <ActivityIndicator size="large" color={primary} />
       </View>
     );
@@ -116,7 +118,7 @@ export default function DetalleViajeScreen() {
 
   if (loading) {
     return (
-      <View style={[styles.loader, { backgroundColor: useThemeColor({}, "background") }]}>
+      <View style={[styles.loader, { backgroundColor: background }]}>
         <ActivityIndicator size="large" color={primary} />
         <Text style={[styles.loaderText, { color: textSecondary }]}>
           Cargando detalles del viaje…
@@ -155,7 +157,7 @@ export default function DetalleViajeScreen() {
   return (
     <ScreenContainer>
       <ScrollView
-        style={[styles.scroll, { backgroundColor: useThemeColor({}, "background") }]}
+        style={[styles.scroll, { backgroundColor: background }]}
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
       >
@@ -232,7 +234,7 @@ export default function DetalleViajeScreen() {
             </View>
             <View style={[styles.routeLine, { backgroundColor: surfaceElevated }]} />
             <View style={styles.routeStop}>
-              <View style={[styles.routeDot, { backgroundColor: useThemeColor({}, "accent") }]} />
+              <View style={[styles.routeDot, { backgroundColor: accent }]} />
               <View>
                 <Text style={[styles.routeLabel, { color: textSecondary }]} allowFontScaling>
                   Destino

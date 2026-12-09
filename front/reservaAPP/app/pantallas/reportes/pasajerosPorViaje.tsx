@@ -32,12 +32,18 @@ interface RespuestaPasajerosPorViaje {
 }
 
 export default function PasajerosPorViajeScreen() {
-  const { id } = useLocalSearchParams();
   const { userInfo } = useAuth();
 
   if (userInfo?.perfil !== "usuarioEmpresa") {
     return <Redirect href="/(tabs)" />;
   }
+  return <PasajerosPorViajeScreenContenido />;
+}
+
+function PasajerosPorViajeScreenContenido() {
+  const { id } = useLocalSearchParams();
+  const { userInfo } = useAuth();
+
 
   const fetchData = useCallback(
     () => obtenerPasajerosPorViaje(Number(id)),

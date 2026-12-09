@@ -19,14 +19,20 @@ interface Pasajero {
 }
 
 export default function DetalleReserva() {
-  const { id, updated, tieneVenta, idReserva } = useLocalSearchParams();
-  const reservaConfirmada = tieneVenta === "true";
-  const router = useRouter();
   const { isLoading, userInfo } = useAuth();
 
   if (!isLoading && !userInfo) {
     return <Redirect href="/login" />;
   }
+  return <DetalleReservaContenido />;
+}
+
+function DetalleReservaContenido() {
+  const { id, updated, tieneVenta, idReserva } = useLocalSearchParams();
+  const reservaConfirmada = tieneVenta === "true";
+  const router = useRouter();
+  const { isLoading, userInfo } = useAuth();
+
 
   const fetchPasajeros = useCallback(
     () => obtenerPasajerosPorViaje(Number(idReserva)),

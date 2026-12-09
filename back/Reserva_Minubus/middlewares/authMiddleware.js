@@ -6,6 +6,7 @@ const jwt = require("jsonwebtoken");
 const { sendError } = require("../utils/responseHandler");
 const appLogger = require("../utils/logger");
 const { SESSION_COOKIE_NAME, clearSessionCookie } = require('../utils/sessionCookie');
+const cuentasEliminadas = require('../utils/cuentasEliminadas');
 const { 
   PROFILES, 
   hasPermission, 
@@ -38,6 +39,11 @@ const autenticarToken = (req, res, next) => {
       });
       if (cookieToken && !bearerToken) clearSessionCookie(res);
       return sendError(res, "Token inválido o expirado", 401);
+    }
+
+    if (cuentasEliminadas.estaEliminada(usuario.id)) {
+      if (cookieToken && !bearerToken) clearSessionCookie(res);
+      return sendError(res, "La cuenta fue eliminada", 401);
     }
 
     // Normalizar también tokens antiguos que no tenían perfil_id.

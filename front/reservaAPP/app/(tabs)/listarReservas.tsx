@@ -81,6 +81,18 @@ const SECTIONS = [
 type Section = (typeof SECTIONS)[number];
 
 const ListarReservas = () => {
+  const { userInfo } = useAuth();
+
+  if (
+    !userInfo ||
+    !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)
+  ) {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <ListarReservasContenido />;
+};
+
+const ListarReservasContenido = () => {
   const [expanded, setExpanded] = useState<Record<number, Record<Section, boolean>>>({});
   const [busqueda, setBusqueda] = useState("");
   const [fechaDesde, setFechaDesde] = useState<Date | null>(null);
@@ -91,12 +103,6 @@ const ListarReservas = () => {
   const { userInfo } = useAuth();
   const router = useRouter();
 
-  if (
-    !userInfo ||
-    !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)
-  ) {
-    return <Redirect href="/(tabs)" />;
-  }
 
   const fetchReservas = useCallback(
     () => obtenerReservasPorEmpresa(userInfo?.empresa_id),

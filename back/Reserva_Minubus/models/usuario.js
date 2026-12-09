@@ -94,6 +94,15 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.DATE,
         allowNull: true,
       },
+      // Versión de términos/privacidad aceptada y cuándo (migración 20261209130000).
+      terminosVersion: {
+        type: DataTypes.STRING(20),
+        allowNull: true,
+      },
+      terminosAceptadosEn: {
+        type: DataTypes.DATE,
+        allowNull: true,
+      },
       eliminado: {
         type: DataTypes.STRING,
         allowNull: false,

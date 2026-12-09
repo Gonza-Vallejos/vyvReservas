@@ -26,6 +26,12 @@ export default function TopClientesScreen() {
   if (userInfo?.perfil !== "usuarioEmpresa") {
     return <Redirect href="/(tabs)" />;
   }
+  return <TopClientesScreenContenido />;
+}
+
+function TopClientesScreenContenido() {
+  const { userInfo } = useAuth();
+
 
   const fetchData = useCallback(
     () => obtenerClientesConMasReservasPorEmpresa(userInfo?.empresa_id),

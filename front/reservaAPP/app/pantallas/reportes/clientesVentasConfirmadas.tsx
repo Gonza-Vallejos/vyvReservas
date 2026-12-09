@@ -26,6 +26,12 @@ export default function TopClientesConVentasScreen() {
   if (userInfo?.perfil !== "usuarioEmpresa") {
     return <Redirect href="/(tabs)" />;
   }
+  return <TopClientesConVentasScreenContenido />;
+}
+
+function TopClientesConVentasScreenContenido() {
+  const { userInfo } = useAuth();
+
 
   const fetchData = useCallback(
     () => obtenerClientesConVentasConfirmadasPorEmpresa(userInfo?.empresa_id),

@@ -30,10 +30,11 @@ export default function Index() {
   const surfaceElevated = useThemeColor({}, "surfaceElevated");
   const border = useThemeColor({}, "border");
   const primary = useThemeColor({}, "primary");
+  const background = useThemeColor({}, "background");
 
   if (isLoading) {
     return (
-      <View style={[styles.loaderContainer, { backgroundColor: useThemeColor({}, "background") }]}>
+      <View style={[styles.loaderContainer, { backgroundColor: background }]}>
         <ActivityIndicator size="large" color={primary} />
       </View>
     );
@@ -125,7 +126,7 @@ export default function Index() {
 
   return (
     <ScrollView
-      style={[styles.scroll, { backgroundColor: useThemeColor({}, "background") }]}
+      style={[styles.scroll, { backgroundColor: background }]}
       contentContainerStyle={styles.container}
       showsVerticalScrollIndicator={false}
     >

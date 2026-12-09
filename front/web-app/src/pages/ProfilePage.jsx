@@ -24,10 +24,11 @@ import {
   LayoutDashboard,
   BookmarkCheck,
   Bus,
+  Trash2,
 } from 'lucide-react';
 import { PROFILES } from '../constants/profiles';
 import toast from 'react-hot-toast';
-import { usuarioService } from '../services/api';
+import { authService, mensajeDeError, usuarioService } from '../services/api';
 
 const roleLabel = (perfilId) => {
   switch (perfilId) {
@@ -75,6 +76,10 @@ const ProfilePage = () => {
     telefono: '',
   });
   const [errors, setErrors] = useState({});
+  const [borrando, setBorrando] = useState(false);
+  const [contraseniaBaja, setContraseniaBaja] = useState('');
+  const [eliminando, setEliminando] = useState(false);
+  const esCliente = perfilId === PROFILES.CLIENTE;
 
   useEffect(() => {
     if (authLoading) return;
@@ -87,6 +92,25 @@ const ProfilePage = () => {
     logout();
     toast.success('Sesión cerrada');
     navigate('/');
+  };
+
+  const handleEliminarCuenta = async (e) => {
+    e.preventDefault();
+    if (!contraseniaBaja) {
+      toast.error('Ingresá tu contraseña para confirmar');
+      return;
+    }
+    setEliminando(true);
+    try {
+      await authService.eliminarCuenta(contraseniaBaja);
+      logout();
+      toast.success('Tu cuenta fue eliminada');
+      navigate('/');
+    } catch (error) {
+      toast.error(mensajeDeError(error, 'No se pudo eliminar la cuenta'));
+    } finally {
+      setEliminando(false);
+    }
   };
 
   const startEditing = () => {
@@ -387,6 +411,58 @@ const ProfilePage = () => {
               <LogOut size={18} aria-hidden="true" />
               Cerrar sesión
             </Button>
+          </Card>
+
+          <Card padded className="profile-page__card profile-page__card--danger">
+            <div className="profile-page__card-title">
+              <Trash2 size={20} aria-hidden="true" />
+              <h2>Eliminar mi cuenta</h2>
+            </div>
+            {!esCliente ? (
+              <p className="profile-page__card-description">
+                Las cuentas de empresa, chofer y mostrador se dan de baja pidiéndolo a la empresa o al soporte.
+              </p>
+            ) : !borrando ? (
+              <>
+                <p className="profile-page__card-description">
+                  Borra tus datos personales y los de los pasajeros de tus reservas. No se puede deshacer.{' '}
+                  <Link to="/eliminar-cuenta">Más información</Link>
+                </p>
+                <Button variant="secondary" size="md" onClick={() => setBorrando(true)} ariaLabel="Eliminar mi cuenta">
+                  <Trash2 size={18} aria-hidden="true" />
+                  Eliminar mi cuenta
+                </Button>
+              </>
+            ) : (
+              <form onSubmit={handleEliminarCuenta}>
+                <p className="profile-page__card-description">
+                  Ingresá tu contraseña para confirmar. Tu cuenta y tus datos se van a borrar definitivamente.
+                </p>
+                <InputField
+                  id="contrasenia-baja"
+                  label="Contraseña"
+                  type="password"
+                  autoComplete="current-password"
+                  value={contraseniaBaja}
+                  onChange={(e) => setContraseniaBaja(e.target.value)}
+                  disabled={eliminando}
+                  icon={Lock}
+                />
+                <div className="profile-page__card-actions" style={{ marginTop: 12 }}>
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    onClick={() => { setBorrando(false); setContraseniaBaja(''); }}
+                    disabled={eliminando}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit" variant="primary" size="md" loading={eliminando} disabled={eliminando}>
+                    Eliminar definitivamente
+                  </Button>
+                </div>
+              </form>
+            )}
           </Card>
         </aside>
       </div>

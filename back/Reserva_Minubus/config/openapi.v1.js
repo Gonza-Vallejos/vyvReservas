@@ -21,6 +21,7 @@ const E = [
   ["post", "/auth/login", "Iniciar sesión", null, { tag: "Auth", body: "Login", desc: "Con header `X-Session-Auth: cookie` además setea una cookie httpOnly de sesión." }],
   ["post", "/auth/logout", "Cerrar sesión (borra la cookie)", null, { tag: "Auth" }],
   ["get", "/auth/me", "Usuario de la sesión actual", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Auth" }],
+  ["delete", "/auth/cuenta", "Eliminar la cuenta propia", ["cliente"], { tag: "Auth", body: "EliminarCuenta", desc: "Pide la contraseña. Anonimiza los datos del usuario y de los pasajeros de sus reservas (se conservan montos y fechas de pagos y ventas), cierra la sesión y la invalida. 409 `RESERVAS_ACTIVAS` si tiene reservas para viajes que no salieron; 409 `CUENTA_NO_ELIMINABLE` para cuentas de empresa o personal (las da de baja el administrador); 400 `CONTRASENIA_INCORRECTA`." }],
   ["get", "/auth/verificar/{token}", "Verificar email (link del correo; redirige a la app)", null, { tag: "Auth", params: [{ name: "token", in: "path", required: true, schema: { type: "string", format: "uuid" } }] }],
   ["post", "/auth/reenviar-verificacion", "Reenviar email de verificación", null, { tag: "Auth", body: "Email" }],
   ["post", "/auth/recuperar-contrasenia", "Pedir email de recuperación", null, { tag: "Auth", body: "Email" }],
@@ -146,12 +147,18 @@ const schemas = {
   CambioContrasenia: { type: "object", required: ["contraseniaActual", "nuevaContrasenia"], properties: { contraseniaActual: str(), nuevaContrasenia: password } },
   Registro: {
     type: "object",
-    required: ["nombre", "apellido", "dni", "telefono", "email", "usuario", "contrasenia"],
+    required: ["nombre", "apellido", "dni", "telefono", "email", "usuario", "contrasenia", "aceptaTerminos"],
     properties: {
       nombre: str({ maxLength: 60 }), apellido: str({ maxLength: 60 }), dni: int({ maximum: 99999999 }),
       telefono: str({ pattern: "^\\d{10,13}$" }), email: str({ format: "email" }),
       usuario: str({ minLength: 4, maxLength: 25 }), contrasenia: password,
+      aceptaTerminos: { type: "boolean", enum: [true], description: "Aceptación de los términos y la política de privacidad (se guarda versión y fecha)" },
     },
+  },
+  EliminarCuenta: {
+    type: "object",
+    required: ["contrasenia"],
+    properties: { contrasenia: { type: "string", maxLength: 128, description: "Contraseña actual, para confirmar" } },
   },
   UsuarioUpdate: {
     type: "object",

@@ -56,6 +56,7 @@ export const authService = {
   login: (usuario, contrasenia) => api.post('/auth/login', { usuario, contrasenia }, { headers: { 'X-Session-Auth': 'cookie' } }),
   currentSession: () => api.get('/auth/me'),
   logout: () => api.post('/auth/logout'),
+  eliminarCuenta: (contrasenia) => api.delete('/auth/cuenta', { data: { contrasenia } }),
   register: (userData) => api.post('/usuarios', userData),
   reenviarVerificacion: (email) => api.post('/auth/reenviar-verificacion', { email }),
   recuperarContrasenia: (email) => api.post('/auth/recuperar-contrasenia', { email }),

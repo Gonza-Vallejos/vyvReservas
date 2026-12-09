@@ -31,6 +31,15 @@ interface RespuestaViajesMasReservados {
 }
 
 export default function ViajesMasReservadosScreen() {
+  const { userInfo } = useAuth();
+
+  if (userInfo?.perfil !== "usuarioEmpresa") {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <ViajesMasReservadosScreenContenido />;
+}
+
+function ViajesMasReservadosScreenContenido() {
   const { id } = useLocalSearchParams();
   const { userInfo } = useAuth();
   const [busqueda, setBusqueda] = useState("");
@@ -39,9 +48,6 @@ export default function ViajesMasReservadosScreen() {
   const [showPickerDesde, setShowPickerDesde] = useState(false);
   const [showPickerHasta, setShowPickerHasta] = useState(false);
 
-  if (userInfo?.perfil !== "usuarioEmpresa") {
-    return <Redirect href="/(tabs)" />;
-  }
 
   const fetchData = useCallback(
     () => obtenerViajesMasReservadosPorEmpresa(userInfo?.empresa_id),

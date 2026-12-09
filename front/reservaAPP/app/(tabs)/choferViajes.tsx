@@ -48,13 +48,19 @@ interface Viaje {
 }
 
 const ViajesChofer = () => {
-  const router = useRouter();
   const { userInfo } = useAuth();
-  const textSecondary = useThemeColor({}, "textSecondary");
 
   if (userInfo?.perfil !== "usuarioChofer") {
     return <Redirect href="/(tabs)" />;
   }
+  return <ViajesChoferContenido />;
+};
+
+const ViajesChoferContenido = () => {
+  const router = useRouter();
+  const { userInfo } = useAuth();
+  const textSecondary = useThemeColor({}, "textSecondary");
+
 
   const fetchViajes = useCallback(
     () => obtenerViajesPorChofer(userInfo?.id),

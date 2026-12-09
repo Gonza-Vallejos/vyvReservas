@@ -23,6 +23,15 @@ type Localidad = {
 };
 
 const CrearEmpresa = () => {
+  const { logout, userInfo } = useAuth();
+
+  if (userInfo?.perfil !== "usuarioAdministrador") {
+    return <Redirect href="/(tabs)" />;
+  }
+  return <CrearEmpresaContenido />;
+};
+
+const CrearEmpresaContenido = () => {
   const [nombre, setNombre] = useState("");
   const [direccion, setDireccion] = useState("");
   const [cuit, setCuit] = useState("");
@@ -38,9 +47,6 @@ const CrearEmpresa = () => {
   const router = useRouter();
   const { logout, userInfo } = useAuth();
 
-  if (userInfo?.perfil !== "usuarioAdministrador") {
-    return <Redirect href="/(tabs)" />;
-  }
 
   useEffect(() => {
     const cargarLocalidades = async () => {
