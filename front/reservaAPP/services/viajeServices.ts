@@ -36,3 +36,6 @@ export const existeReservaViaje = async (id: number): Promise<boolean> =>
 
 /** Mapa de asientos: { mapaAsientos, ... } (los datos de pasajeros solo llegan al personal de la empresa). */
 export const obtenerAsientosOcupados = async (id: number) => datos(await apiClient.get(`/viajes/${id}/asientos`));
+
+/** Recorrido del viaje: orden de subidas y bajadas, trazado y enlaces de Google Maps. */
+export const obtenerRecorrido = async (id: number | string) => datos(await apiClient.get(`/viajes/${id}/recorrido`));

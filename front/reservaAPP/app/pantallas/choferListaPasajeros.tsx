@@ -10,6 +10,7 @@ import { useAsyncData } from "@/hooks/useAsyncData";
 import ScreenContainer from "@/components/ui/ScreenContainer";
 import DataTable, { DataTableColumn } from "@/components/ui/DataTable";
 import Card from "@/components/ui/Card";
+import Button from "@/components/ui/Button";
 
 interface Pasajero {
   id: number;
@@ -83,6 +84,14 @@ export default function ChoferListaPasajeros() {
       <Text style={styles.title}>
         {origen} ➜ {destino}
       </Text>
+
+      <Button
+        icon="map-outline"
+        onPress={() => router.push({ pathname: "/pantallas/recorridoViaje" as any, params: { id: String(id), origen: String(origen ?? ""), destino: String(destino ?? "") } })}
+        style={{ marginBottom: 16 }}
+      >
+        Ver recorrido en el mapa
+      </Button>
 
       <Card>
         <DataTable

@@ -278,6 +278,14 @@ const ViajesEmpresa = () => {
           <Text style={styles.textoBotonDetalle}>Ver Reservas</Text>
         </Pressable>
 
+        <Pressable
+          onPress={() => router.push({ pathname: "/pantallas/recorridoViaje" as any, params: { id: String(viaje.id), origen: viaje.origenLocalidad, destino: viaje.destinoLocalidad } })}
+          style={styles.botonDetalle}
+          accessibilityRole="button"
+        >
+          <Text style={styles.textoBotonDetalle}>Recorrido</Text>
+        </Pressable>
+
         {/* Mostrar Editar y Eliminar solo si no es pasado */}
         {!esPasado && esMostrador && (
           <>
@@ -506,6 +514,7 @@ const styles = StyleSheet.create({
 
   buttonContainer: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
     marginTop: 16,
     gap: 10,

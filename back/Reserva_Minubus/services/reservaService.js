@@ -359,15 +359,24 @@ class ReservaService {
    * nunca reserva_id, numeroAsiento ni eliminado.
    */
   async updatePasajero(id, data) {
+    const actual = await Pasajeros.findOne({ where: { id, eliminado: "no" } });
+    if (!actual) return false;
     const changes = {
       nombre: String(data.nombre).trim(),
       apellido: String(data.apellido).trim(),
       dni: parseInt(data.dni, 10),
       ubicacionOrigen: String(data.ubicacionOrigen).trim(),
       ubicacionDestino: String(data.ubicacionDestino).trim(),
-      // Si cambió la dirección sin un punto nuevo, las coordenadas viejas ya no sirven.
-      ...coordenadasDe(data),
     };
+    // Coordenadas: si vienen, se usan; si no vienen y cambió la dirección, las viejas
+    // ya no sirven y se borran; si la dirección no cambió, se conservan.
+    const nuevas = coordenadasDe(data);
+    const trajo = (a, b) => data[a] !== undefined || data[b] !== undefined;
+    if (trajo("origenLat", "origenLng")) Object.assign(changes, { origenLat: nuevas.origenLat, origenLng: nuevas.origenLng });
+    else if (changes.ubicacionOrigen !== actual.ubicacionOrigen) Object.assign(changes, { origenLat: null, origenLng: null });
+    if (trajo("destinoLat", "destinoLng")) Object.assign(changes, { destinoLat: nuevas.destinoLat, destinoLng: nuevas.destinoLng });
+    else if (changes.ubicacionDestino !== actual.ubicacionDestino) Object.assign(changes, { destinoLat: null, destinoLng: null });
+
     const [rowsUpdated] = await Pasajeros.update(changes, {
       where: { id, eliminado: "no" }
     });

@@ -119,9 +119,19 @@ const ViajesChofer = () => {
 
         <View style={styles.filaBottom}>
           <Text style={styles.precio}>{formatCurrency(item.precio)}</Text>
-          <Button variant="primary" size="sm" onPress={() => handleSelectTrip(item)}>
-            Ver Pasajeros
-          </Button>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="map-outline"
+              onPress={() => router.push({ pathname: "/pantallas/recorridoViaje" as any, params: { id: String(item.id), origen: item.origenLocalidad, destino: item.destinoLocalidad } })}
+            >
+              Recorrido
+            </Button>
+            <Button variant="primary" size="sm" onPress={() => handleSelectTrip(item)}>
+              Ver Pasajeros
+            </Button>
+          </View>
         </View>
       </Card>
     </Pressable>
@@ -193,6 +203,8 @@ const styles = StyleSheet.create({
   },
   filaBottom: {
     flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
     justifyContent: "space-between",
     alignItems: "center",
     marginTop: 4,
