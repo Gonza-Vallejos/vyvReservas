@@ -147,6 +147,13 @@ app.get('/health', async (req, res) => {
 app.get('/', (req, res) => res.json({ name: 'V&V Reservas API', version: 'v1', base: '/api/v1', docs: '/api-docs' }));
 
 // API v1
+// Respuestas de la API con datos privados: sin caché ni 304 (la app de Android
+// podía quedarse con datos viejos o con un cuerpo vacío).
+app.set('etag', false);
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use('/api/v1', require('./routes/v1'));
 
 // Mercado Pago sigue notificando a la URL que quedó grabada en las preferencias ya creadas

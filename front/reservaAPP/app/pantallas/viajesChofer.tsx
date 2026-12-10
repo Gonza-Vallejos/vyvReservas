@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
+import { formatDate, formatTime } from "@/utils/dateFormatter";
 
 interface Viaje {
   id: number;
@@ -31,18 +32,7 @@ export default function ChoferListaViajes() {
   } catch (error) {
     console.error("Error al parsear los viajes:", error);
   }
-  const formatDate = (fechaISO: string) => {
-    const [year, month, day] = fechaISO.split("T")[0].split("-").map(Number);
-    return `${String(day).padStart(2, "0")}/${String(month).padStart(
-      2,
-      "0"
-    )}/${year}`;
-  };
 
-  const formatTime = (timeString: string) => {
-    const [hours, minutes] = timeString.split(":");
-    return `${hours}:${minutes}`;
-  };
 
   useEffect(() => {
     if (!isLoading) {

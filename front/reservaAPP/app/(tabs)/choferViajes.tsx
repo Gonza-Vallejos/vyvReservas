@@ -106,7 +106,7 @@ const ViajesChoferContenido = () => {
       <Card style={styles.viajeCard}>
         {item.MedioTransporte?.Empresa?.nombre && (
           <Badge variant="primary" style={styles.empresaBadge}>
-            {item.MedioTransporte.Empresa.nombre}
+            {item.MedioTransporte?.Empresa?.nombre}
           </Badge>
         )}
 

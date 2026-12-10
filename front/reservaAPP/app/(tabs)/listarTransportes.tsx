@@ -176,7 +176,7 @@ const ListarTransportesContenido = () => {
       </View>
       <Text style={styles.title}>
         {transportes.length > 0
-          ? `${transportes[0].Empresa.nombre} - Transportes`
+          ? `${transportes[0].Empresa?.nombre ?? ""} - Transportes`
           : "Transportes"}
       </Text>
       {/* Input búsqueda */}

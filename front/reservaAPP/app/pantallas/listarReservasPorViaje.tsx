@@ -9,6 +9,7 @@ import {
 import { Redirect, useRouter, useLocalSearchParams } from "expo-router";
 import { listarReservasPorViaje } from "../../services/reservaService";
 import { useAuth } from "../../context/AuthContext";
+import { formatDate, formatTime } from "@/utils/dateFormatter";
 interface Usuario {
   nombre: string;
   apellido: string;
@@ -50,18 +51,7 @@ const ReservasPorViaje = () => {
     fetchReservas();
   }, [id]);
 
-  const formatDate = (fechaISO: string) => {
-    const [year, month, day] = fechaISO.split("T")[0].split("-").map(Number);
-    return `${String(day).padStart(2, "0")}/${String(month).padStart(
-      2,
-      "0"
-    )}/${year}`;
-  };
 
-  const formatTime = (timeString: string) => {
-    const [hours, minutes] = timeString.split(":");
-    return `${hours}:${minutes}`;
-  };
 
   useEffect(() => {
     if (!isLoading) {

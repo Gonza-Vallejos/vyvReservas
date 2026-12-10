@@ -208,7 +208,8 @@ class ViajesService {
       include: [
         {
           model: MedioTransporte,
-          where: { empresa_id: empresaId }
+          where: { empresa_id: empresaId },
+          include: [{ model: Empresa, attributes: ["id", "nombre"] }]
         },
         {
           model: UsuarioEmpresa,

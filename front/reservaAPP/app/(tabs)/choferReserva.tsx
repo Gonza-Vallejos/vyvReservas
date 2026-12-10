@@ -11,6 +11,7 @@ import {
 import { Redirect, useRouter } from "expo-router";
 import { obtenerViajesPorChofer } from "../../services/viajeServices";
 import { useAuth } from "@/context/AuthContext";
+import { formatDate, formatTime } from "@/utils/dateFormatter";
 
 interface Empresa {
   id: number;
@@ -70,18 +71,7 @@ const ChoferReservaContenido = () => {
     fetchViajes();
   }, []);
 
-  const formatDate = (fechaISO: string) => {
-    const [year, month, day] = fechaISO.split("T")[0].split("-").map(Number);
-    return ` ${String(day).padStart(2, "0")}/${String(month).padStart(
-      2,
-      "0"
-    )}/${year}`;
-  };
 
-  const formatTime = (timeString: string) => {
-    const [hours, minutes] = timeString.split(":");
-    return ` ${hours}:${minutes}`;
-  };
   // Filtrar y clasificar los viajes
 
   const fechaActual = new Date();
@@ -147,7 +137,7 @@ const ChoferReservaContenido = () => {
         {/* Empresa */}
         {item.MedioTransporte?.Empresa?.nombre && (
           <Text style={styles.nombreEmpresa}>
-            {item.MedioTransporte.Empresa.nombre}
+            {item.MedioTransporte?.Empresa?.nombre}
           </Text>
         )}
 
