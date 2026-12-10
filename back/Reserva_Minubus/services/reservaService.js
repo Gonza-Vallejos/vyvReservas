@@ -24,7 +24,7 @@ const includeListadoReservas = () => [
     attributes: ["id", "origenLocalidad", "destinoLocalidad", "fechaViaje", "horarioSalida", "precio", "medioTransporte_id"],
     include: [{
       model: MedioTransporte,
-      attributes: ["id", "nombre", "patente", "empresa_id"],
+      attributes: ["id", "nombre", "patente", "marca", "cantLugares", "empresa_id"],
       include: [{ model: Empresa, attributes: ["id", "nombre"] }]
     }]
   },

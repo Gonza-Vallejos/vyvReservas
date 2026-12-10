@@ -37,7 +37,7 @@ export function useAsyncData<T>({
       setData(result);
     } catch (err: any) {
       const message =
-        err?.response?.data?.error || err?.message || "Error al cargar datos";
+        err?.response?.data?.message || err?.response?.data?.error || err?.message || "Error al cargar datos";
       setError(message);
     } finally {
       setLoading(false);

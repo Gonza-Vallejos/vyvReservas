@@ -2,15 +2,24 @@
  * Utilidades centralizadas para formatear fechas y horas.
  */
 
-export const formatDate = (fechaISO: string | Date): string => {
-  const fecha = typeof fechaISO === "string" ? new Date(fechaISO) : fechaISO;
+export const formatDate = (fechaISO: string | number | Date | null | undefined): string => {
+  if (fechaISO === null || fechaISO === undefined || fechaISO === "") return "-";
+  // "YYYY-MM-DD" (fecha sin hora) se interpreta como fecha local, no UTC.
+  const soloFecha = typeof fechaISO === "string" && /^\d{4}-\d{2}-\d{2}$/.test(fechaISO);
+  const fecha = fechaISO instanceof Date
+    ? fechaISO
+    : soloFecha
+      ? new Date(Number(fechaISO.slice(0, 4)), Number(fechaISO.slice(5, 7)) - 1, Number(fechaISO.slice(8, 10)))
+      : new Date(fechaISO);
+  if (isNaN(fecha.getTime())) return "-";
   const day = String(fecha.getDate()).padStart(2, "0");
   const month = String(fecha.getMonth() + 1).padStart(2, "0");
   const year = fecha.getFullYear();
   return `${day}/${month}/${year}`;
 };
 
-export const formatTime = (timeString: string): string => {
+export const formatTime = (timeString: string | null | undefined): string => {
+  if (typeof timeString !== "string") return "-";
   const [hours, minutes] = timeString.split(":");
   return `${hours}:${minutes}`;
 };

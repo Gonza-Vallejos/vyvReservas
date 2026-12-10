@@ -20,7 +20,7 @@ import { useAsyncData } from "@/hooks/useAsyncData";
 import ScreenContainer from "@/components/ui/ScreenContainer";
 import Card from "@/components/ui/Card";
 import Badge from "@/components/ui/Badge";
-import { formatDate } from "@/utils/dateFormatter";
+import { formatDate, formatTime } from "@/utils/dateFormatter";
 
 interface Empresa {
   id: number;
@@ -109,10 +109,11 @@ const ListarReservasContenido = () => {
     [userInfo?.empresa_id]
   );
 
-  const { data: reservas = [], loading, error, refetch } = useAsyncData<Reserva[]>({
+  const { data: reservasData, loading, error, refetch } = useAsyncData<Reserva[]>({
     fetchFn: fetchReservas,
     dependencies: [userInfo?.empresa_id],
   });
+  const reservas = Array.isArray(reservasData) ? reservasData : [];
 
   useFocusEffect(
     useCallback(() => {
@@ -141,10 +142,6 @@ const ListarReservasContenido = () => {
     }));
   };
 
-  const formatTime = (timeString: string) => {
-    const [hours, minutes] = timeString.split(":");
-    return `${hours}:${minutes}`;
-  };
 
   const reservasFiltradas = useMemo(() => {
     const texto = busqueda.toLowerCase();
@@ -152,18 +149,18 @@ const ListarReservasContenido = () => {
       const textoCoincide =
         reserva.id.toString().includes(texto) ||
         formatDate(reserva.fechaReserva).toLowerCase().includes(texto) ||
-        formatDate(reserva.Viaje.fechaViaje).toLowerCase().includes(texto) ||
-        reserva.Viaje.origenLocalidad.toLowerCase().includes(texto) ||
-        reserva.Viaje.destinoLocalidad.toLowerCase().includes(texto) ||
-        reserva.Usuario.nombre.toLowerCase().includes(texto) ||
-        reserva.Usuario.apellido.toLowerCase().includes(texto) ||
-        reserva.Viaje.MedioTransporte.nombre.toLowerCase().includes(texto) ||
-        reserva.Viaje.MedioTransporte.patente.toLowerCase().includes(texto) ||
+        formatDate(reserva.Viaje?.fechaViaje).toLowerCase().includes(texto) ||
+        (reserva.Viaje?.origenLocalidad ?? "").toLowerCase().includes(texto) ||
+        (reserva.Viaje?.destinoLocalidad ?? "").toLowerCase().includes(texto) ||
+        (reserva.Usuario?.nombre ?? "").toLowerCase().includes(texto) ||
+        (reserva.Usuario?.apellido ?? "").toLowerCase().includes(texto) ||
+        (reserva.Viaje?.MedioTransporte?.nombre ?? "").toLowerCase().includes(texto) ||
+        (reserva.Viaje?.MedioTransporte?.patente ?? "").toLowerCase().includes(texto) ||
         reserva.Pasajeros?.some(
           (pasajero) =>
-            pasajero.nombre.toLowerCase().includes(texto) ||
-            pasajero.apellido.toLowerCase().includes(texto) ||
-            pasajero.dni.toString().toLowerCase().includes(texto)
+            (pasajero.nombre ?? "").toLowerCase().includes(texto) ||
+            (pasajero.apellido ?? "").toLowerCase().includes(texto) ||
+            String(pasajero.dni ?? "").toLowerCase().includes(texto)
         );
 
       if (!textoCoincide) return false;
@@ -222,7 +219,7 @@ const ListarReservasContenido = () => {
       {renderSectionHeader(item.id, "pasajeros", "Datos de Pasajeros")}
       {expanded[item.id]?.pasajeros && item.Pasajeros?.length > 0 && (
         <View style={styles.details}>
-          {item.Pasajeros.map((pasajero, index) => (
+          {(item.Pasajeros ?? []).map((pasajero, index) => (
             <View key={index} style={{ marginBottom: 8 }}>
               <Text style={styles.label}>
                 Nombre:{" "}
@@ -254,24 +251,24 @@ const ListarReservasContenido = () => {
         <View style={styles.details}>
           <Text style={styles.label}>
             Origen:{" "}
-            <Text style={styles.value}>{item.Viaje.origenLocalidad}</Text>
+            <Text style={styles.value}>{item.Viaje?.origenLocalidad}</Text>
           </Text>
           <Text style={styles.label}>
             Destino:{" "}
-            <Text style={styles.value}>{item.Viaje.destinoLocalidad}</Text>
+            <Text style={styles.value}>{item.Viaje?.destinoLocalidad}</Text>
           </Text>
           <Text style={styles.label}>
             Fecha Viaje:{" "}
-            <Text style={styles.value}>{formatDate(item.Viaje.fechaViaje)}</Text>
+            <Text style={styles.value}>{formatDate(item.Viaje?.fechaViaje)}</Text>
           </Text>
           <Text style={styles.label}>
             Horario Salida:{" "}
-            <Text style={styles.value}>{formatTime(item.Viaje.horarioSalida)}</Text>
+            <Text style={styles.value}>{formatTime(item.Viaje?.horarioSalida)}</Text>
           </Text>
           <Text style={styles.label}>
             Precio:{" "}
             <Text style={styles.value}>
-              ${item.Viaje.precio.toLocaleString("es-AR", {
+              ${Number(item.Viaje?.precio ?? 0).toLocaleString("es-AR", {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               })}
@@ -285,19 +282,19 @@ const ListarReservasContenido = () => {
         <View style={styles.details}>
           <Text style={styles.label}>
             Nombre:{" "}
-            <Text style={styles.value}>{item.Viaje.MedioTransporte.nombre}</Text>
+            <Text style={styles.value}>{item.Viaje?.MedioTransporte?.nombre}</Text>
           </Text>
           <Text style={styles.label}>
             Patente:{" "}
-            <Text style={styles.value}>{item.Viaje.MedioTransporte.patente}</Text>
+            <Text style={styles.value}>{item.Viaje?.MedioTransporte?.patente}</Text>
           </Text>
           <Text style={styles.label}>
             Marca:{" "}
-            <Text style={styles.value}>{item.Viaje.MedioTransporte.marca}</Text>
+            <Text style={styles.value}>{item.Viaje?.MedioTransporte?.marca}</Text>
           </Text>
           <Text style={styles.label}>
             Lugares:{" "}
-            <Text style={styles.value}>{item.Viaje.MedioTransporte.cantLugares}</Text>
+            <Text style={styles.value}>{item.Viaje?.MedioTransporte?.cantLugares}</Text>
           </Text>
         </View>
       )}
@@ -318,7 +315,7 @@ const ListarReservasContenido = () => {
       </View>
 
       <Text style={styles.title}>
-        {reservas.length > 0 ? reservas[0].Viaje.MedioTransporte.Empresa.nombre : ""} - Reservas
+        {reservas.length > 0 ? reservas[0].Viaje?.MedioTransporte?.Empresa?.nombre ?? "" : ""} - Reservas
       </Text>
 
       <TextInput

@@ -19,6 +19,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useFocusEffect } from "@react-navigation/native";
+import { formatDate, formatTime } from "@/utils/dateFormatter";
 
 interface MedioTransporte {
   id: number;
@@ -87,7 +88,7 @@ const ViajesEmpresaContenido = () => {
         const data = await obtenerViajesPorEmpresa(userInfo?.empresa_id);
         setViajes(data);
         if (data.length > 0) {
-          setNombreEmpresa(data[0].MedioTransporte.Empresa.nombre);
+          setNombreEmpresa(data[0]?.MedioTransporte?.Empresa?.nombre ?? "");
         }
       } catch (err) {
         setError("Error al obtener los viajes");
@@ -109,18 +110,7 @@ const ViajesEmpresaContenido = () => {
   const hayFiltrosActivos =
     busqueda !== "" || fechaDesde !== null || fechaHasta !== null;
 
-  const formatDate = (fechaISO: string) => {
-    const [year, month, day] = fechaISO.split("T")[0].split("-").map(Number);
-    return `${String(day).padStart(2, "0")}/${String(month).padStart(
-      2,
-      "0"
-    )}/${year}`;
-  };
 
-  const formatTime = (timeString: string) => {
-    const [hours, minutes] = timeString.split(":");
-    return `${hours}:${minutes}`;
-  };
 
   const handleAgregar = () => {
     router.push({ pathname: "/pantallas/crearViaje" });
@@ -194,10 +184,10 @@ const ViajesEmpresaContenido = () => {
       viaje.id.toString().includes(texto) ||
       formatDate(viaje.fechaViaje).toLowerCase().includes(texto) ||
       formatTime(viaje.horarioSalida).toLowerCase().includes(texto) ||
-      viaje.origenLocalidad.toLowerCase().includes(texto) ||
-      viaje.destinoLocalidad.toLowerCase().includes(texto) ||
-      viaje.MedioTransporte.nombre.toLowerCase().includes(texto) ||
-      viaje.MedioTransporte.patente.toLowerCase().includes(texto);
+      (viaje.origenLocalidad ?? "").toLowerCase().includes(texto) ||
+      (viaje.destinoLocalidad ?? "").toLowerCase().includes(texto) ||
+      (viaje.MedioTransporte?.nombre ?? "").toLowerCase().includes(texto) ||
+      (viaje.MedioTransporte?.patente ?? "").toLowerCase().includes(texto);
 
     if (!textoCoincide) return false;
 
@@ -255,7 +245,7 @@ const ViajesEmpresaContenido = () => {
         <Text style={styles.viajeLabel}>Precio:</Text>
         <Text style={[styles.viajeValor, esPasado && { color: "#888" }]}>
           $
-          {viaje.precio.toLocaleString("es-AR", {
+          {Number(viaje.precio ?? 0).toLocaleString("es-AR", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}
@@ -272,7 +262,7 @@ const ViajesEmpresaContenido = () => {
       <View style={styles.viajeInfoRow}>
         <Text style={styles.viajeLabel}>Empresa:</Text>
         <Text style={[styles.viajeValor, esPasado && { color: "#888" }]}>
-          {viaje.MedioTransporte.Empresa.nombre}
+          {viaje.MedioTransporte?.Empresa?.nombre}
         </Text>
       </View>
 
