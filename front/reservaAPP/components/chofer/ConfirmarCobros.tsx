@@ -5,12 +5,15 @@ import { Ionicons } from "@expo/vector-icons";
 import { useThemeColor } from "@/components/Themed";
 import { Badge, Button, Card, ChipGroup, EmptyState, HeaderBand, StatTile } from "@/components/ui";
 import { listarReservasYPasajerosPorViaje } from "@/services/reservaService";
+import { textoCobro } from "@/utils/cobros";
 
 interface Reserva {
   reservaId: number;
   fechaReserva?: string;
   pasajeros: { id: number; nombre?: string; apellido?: string; dni?: string | number; ubicacionOrigen?: string }[];
   pagado?: boolean;
+  medioPago?: "online" | "mostrador" | null;
+  cobradoPor?: { id: number; nombre: string } | null;
 }
 
 type Filtro = "pendientes" | "cobradas";
@@ -133,7 +136,10 @@ export default function ConfirmarCobros({ id, origen, destino, fecha, hora }: { 
           visibles.map((r) => (
             <Card key={r.reservaId} style={styles.card}>
               <View style={styles.cabecera}>
-                <Text style={[styles.titulo, { color: text }]}>Reserva #{r.reservaId}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.titulo, { color: text }]}>Reserva #{r.reservaId}</Text>
+                  {!!textoCobro(r) && <Text style={[styles.sub, { color: success, fontWeight: "700" }]}>{textoCobro(r)}</Text>}
+                </View>
                 <Badge variant={r.pagado ? "success" : "warning"} icon={r.pagado ? "checkmark-circle" : "time-outline"} size="sm">
                   {r.pagado ? "Pagada" : "Sin pagar"}
                 </Badge>
