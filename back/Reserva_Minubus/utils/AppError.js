@@ -75,6 +75,25 @@ class NoAvailabilityError extends AppError {
   }
 }
 
+/**
+ * Un pasajero (por DNI) ya tiene lugar en ese viaje, en otra reserva activa.
+ * 400 y no 409: la web trata los 409 como "asiento ocupado" y vuelve a elegir asientos.
+ */
+class PasajeroYaEnViajeError extends AppError {
+  constructor(dnis = []) {
+    const lista = dnis.map((d) => Number(d).toLocaleString('es-AR'));
+    const message = lista.length === 1
+      ? `El pasajero con DNI ${lista[0]} ya tiene un lugar en este viaje. Una misma persona no puede viajar dos veces en el mismo viaje.`
+      : `Los pasajeros con DNI ${lista.slice(0, -1).join(', ')} y ${lista[lista.length - 1]} ya tienen un lugar en este viaje. Una misma persona no puede viajar dos veces en el mismo viaje.`;
+    super(message, 400, 'PASAJERO_YA_EN_VIAJE');
+    this.dnis = dnis.map(Number);
+  }
+
+  toJSON() {
+    return { ...super.toJSON(), dnis: this.dnis };
+  }
+}
+
 class ExternalServiceError extends AppError {
   constructor(service = 'Servicio externo') {
     super(`Error en ${service}`, 502, 'EXTERNAL_SERVICE_ERROR');
@@ -90,5 +109,6 @@ module.exports = {
   ConflictError,
   SeatAlreadyTakenError,
   NoAvailabilityError,
+  PasajeroYaEnViajeError,
   ExternalServiceError
 };

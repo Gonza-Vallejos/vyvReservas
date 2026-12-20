@@ -1,7 +1,7 @@
 const { findMaybePaginated, mapResult } = require("../utils/pagination");
 const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Ventas, DetalleVenta, Usuario, Empresa, sequelize } = require("../models");
 const { Op } = require("sequelize");
-const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError } = require("../utils/AppError");
+const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError, PasajeroYaEnViajeError } = require("../utils/AppError");
 const emailService = require("./emailService");
 const notificacionService = require("./notificacionService");
 
@@ -282,6 +282,29 @@ class ReservaService {
   }
 
   /**
+   * Una misma persona (DNI) no puede tener dos lugares en el mismo viaje, aunque
+   * sea en reservas distintas. Lanza PasajeroYaEnViajeError con los DNI repetidos.
+   * Los DNI 0 (reservas sin pasajero especificado o datos anonimizados) no cuentan.
+   */
+  async verificarPasajerosNoRepetidos(viajesId, dnis, { excluirPasajeroId = null, transaction = null } = {}) {
+    const buscados = [...new Set(dnis.map((d) => parseInt(d, 10)).filter((d) => d > 0))];
+    if (buscados.length === 0) return;
+    const where = { dni: { [Op.in]: buscados }, eliminado: "no" };
+    if (excluirPasajeroId) where.id = { [Op.ne]: Number(excluirPasajeroId) };
+    const yaViajan = await Pasajeros.findAll({
+      attributes: ["dni"],
+      where,
+      include: [{ model: Reserva, attributes: [], where: { viajes_id: Number(viajesId), eliminado: "no" } }],
+      raw: true,
+      transaction,
+    });
+    const repetidos = [...new Set(yaViajan.map((p) => Number(p.dni)))].filter((d) => buscados.includes(d));
+    if (repetidos.length > 0) {
+      throw new PasajeroYaEnViajeError(repetidos.sort((a, b) => a - b));
+    }
+  }
+
+  /**
    * Creación atómica de reserva con transacción, control de concurrencia e idempotencia.
    */
   async create(reservaData, pasajerosData = []) {
@@ -326,6 +349,9 @@ class ReservaService {
       if (!viaje || viaje.cantPasajeros < cantPasajerosSolicitados) {
         throw new NoAvailabilityError('No hay suficientes asientos disponibles');
       }
+
+      // Nadie puede estar dos veces en el mismo viaje (el lock del viaje evita carreras).
+      await this.verificarPasajerosNoRepetidos(viajes_id, listaPasajeros.map((p) => p.dni), { transaction: t });
 
       // 1. Crear reserva
       const datosParaCrear = {
@@ -455,6 +481,14 @@ class ReservaService {
     else if (changes.ubicacionOrigen !== actual.ubicacionOrigen) Object.assign(changes, { origenLat: null, origenLng: null });
     if (trajo("destinoLat", "destinoLng")) Object.assign(changes, { destinoLat: nuevas.destinoLat, destinoLng: nuevas.destinoLng });
     else if (changes.ubicacionDestino !== actual.ubicacionDestino) Object.assign(changes, { destinoLat: null, destinoLng: null });
+
+    // Si cambió el DNI, que no sea el de alguien que ya viaja en ese viaje.
+    if (actual.reserva_id && changes.dni !== Number(actual.dni)) {
+      const reserva = await Reserva.findOne({ where: { id: actual.reserva_id }, attributes: ["viajes_id"] });
+      if (reserva?.viajes_id) {
+        await this.verificarPasajerosNoRepetidos(reserva.viajes_id, [changes.dni], { excluirPasajeroId: id });
+      }
+    }
 
     const [rowsUpdated] = await Pasajeros.update(changes, {
       where: { id, eliminado: "no" }

@@ -88,7 +88,7 @@ const E = [
 
   // Reservas
   ["get", "/reservas", "Listar reservas (admin: todas; empresa/mostrador: de su empresa; cliente: propias)", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", list: true, empresaFilter: true }],
-  ["post", "/reservas", "Crear reserva (el cliente reserva siempre a su nombre)", ["admin", "mostrador", "cliente"], { tag: "Reservas", body: "Reserva", created: true }],
+  ["post", "/reservas", "Crear reserva (el cliente reserva siempre a su nombre)", ["admin", "mostrador", "cliente"], { tag: "Reservas", body: "Reserva", created: true, desc: "400 `PASAJERO_YA_EN_VIAJE` si algún pasajero (por DNI) ya tiene lugar en ese viaje en otra reserva activa. 409 `SEAT_ALREADY_TAKEN` si un asiento elegido ya está ocupado." }],
   ["get", "/reservas/{id}", "Ver reserva", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", params: [idParam()] }],
   ["delete", "/reservas/{id}", "Cancelar reserva (libera los asientos)", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", params: [idParam()] }],
   ["get", "/reservas/{id}/pasajeros", "Pasajeros de la reserva", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", params: [idParam()] }],
@@ -105,7 +105,7 @@ const E = [
 
   // Pasajeros
   ["get", "/pasajeros/{id}", "Ver pasajero", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Reservas", params: [idParam()] }],
-  ["put", "/pasajeros/{id}", "Actualizar datos del pasajero", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", params: [idParam()], body: "Pasajero" }],
+  ["put", "/pasajeros/{id}", "Actualizar datos del pasajero", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", params: [idParam()], body: "Pasajero", desc: "400 `PASAJERO_YA_EN_VIAJE` si el nuevo DNI ya tiene lugar en ese viaje." }],
   ["delete", "/pasajeros/{id}", "Quitar pasajero de la reserva (libera su asiento)", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", params: [idParam()] }],
 
   // Pagos
