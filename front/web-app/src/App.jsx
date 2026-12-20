@@ -18,6 +18,8 @@ import DashboardPage from './pages/DashboardPage';
 import ChoferDashboardPage from './pages/ChoferDashboardPage';
 import MyReservationsPage from './pages/MyReservationsPage';
 import ProfilePage from './pages/ProfilePage';
+import NotificationsPage from './pages/NotificationsPage';
+import NotificationBell, { PushMessagesListener } from './components/NotificationBell';
 import PrivacidadPage from './pages/legal/PrivacidadPage';
 import TerminosPage from './pages/legal/TerminosPage';
 import EliminarCuentaPage from './pages/legal/EliminarCuentaPage';
@@ -259,6 +261,8 @@ const Navbar = () => {
                 <Link to="/chofer" className="site-navbar__panel site-navbar__panel--driver"><Bus size={17} /> Panel Chofer</Link>
               )}
 
+              <NotificationBell />
+
               <Link to="/perfil" className="site-navbar__user" aria-label="Mi perfil">
                 <span className="site-navbar__avatar">{user?.nombre?.charAt(0).toUpperCase()}</span>
                 <span>{user?.nombre}</span>
@@ -273,9 +277,12 @@ const Navbar = () => {
 
         {/* Móvil a la derecha: avatar si está logueado o botón Ingresar */}
         {user ? (
-          <Link to="/perfil" className="site-navbar__user-mobile mobile-only" aria-label="Mi perfil">
-            <span className="site-navbar__avatar">{user?.nombre?.charAt(0).toUpperCase()}</span>
-          </Link>
+          <div className="site-navbar__mobile-actions mobile-only">
+            <NotificationBell />
+            <Link to="/perfil" className="site-navbar__user-mobile" aria-label="Mi perfil">
+              <span className="site-navbar__avatar">{user?.nombre?.charAt(0).toUpperCase()}</span>
+            </Link>
+          </div>
         ) : (
           <Link to="/login" className="site-navbar__login-mobile mobile-only" aria-label="Ingresar">
             <ArrowRight size={18} />
@@ -364,6 +371,7 @@ function App() {
       {initialLoading && <MinibusLoader onFinish={() => setInitialLoading(false)} />}
       <Router>
         <RouteMetadataWatcher />
+        <PushMessagesListener />
         <Toaster position="top-center" limit={1} />
         <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
           <Navbar />
@@ -381,6 +389,7 @@ function App() {
               <Route path="/chofer" element={<ChoferDashboardPage />} />
               <Route path="/mis-reservas" element={<MyReservationsPage />} />
               <Route path="/perfil" element={<ProfilePage />} />
+              <Route path="/notificaciones" element={<NotificationsPage />} />
               <Route path="/privacidad" element={<PrivacidadPage />} />
               <Route path="/terminos" element={<TerminosPage />} />
               <Route path="/eliminar-cuenta" element={<EliminarCuentaPage />} />
