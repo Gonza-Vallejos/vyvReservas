@@ -31,4 +31,7 @@ const paymentLimiter = make(60 * 1000, 60, "Demasiadas solicitudes de pago", "PA
 // Sugerencias de direcciones: el buscador consulta servicios públicos de OpenStreetMap.
 const geoLimiter = make(60 * 1000, 60, "Demasiadas búsquedas de direcciones, esperá un momento", "RATE_LIMITED");
 
-module.exports = { generalLimiter, authLimiter, emailLimiter, paymentLimiter, geoLimiter };
+// Registro de teléfonos para push: se hace al iniciar sesión, pocas veces por usuario.
+const pushLimiter = make(15 * 60 * 1000, 30, "Demasiados registros de dispositivo, intentá más tarde", "RATE_LIMITED");
+
+module.exports = { generalLimiter, authLimiter, emailLimiter, paymentLimiter, geoLimiter, pushLimiter };

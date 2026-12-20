@@ -3,6 +3,7 @@ const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Ventas, DetalleVenta,
 const { Op } = require("sequelize");
 const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError } = require("../utils/AppError");
 const emailService = require("./emailService");
+const notificacionService = require("./notificacionService");
 
 // Par lat/lng válido o null (las dos o ninguna).
 const parCoordenadas = (lat, lng) => {
@@ -233,7 +234,7 @@ class ReservaService {
   }
 
   /**
-   * Envía confirmaciones por email de forma no bloqueante.
+   * Envía confirmaciones por email y el aviso push de forma no bloqueante.
    */
   notifyReservationCreated(reservaId) {
     (async () => {
@@ -247,6 +248,7 @@ class ReservaService {
 
         emailService.sendReservationConfirmation({ reserva: full, usuario, viaje, pasajeros });
         emailService.sendNewReservationNotificationToCompany({ reserva: full, usuario, viaje, pasajeros, empresa });
+        await notificacionService.reservaCreada(full);
       } catch (error) {
         // Los emails son fire-and-forget; no deben afectar la respuesta principal.
         console.error("Error enviando notificaciones de reserva:", error.message);

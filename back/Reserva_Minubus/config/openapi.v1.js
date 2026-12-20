@@ -122,6 +122,14 @@ const E = [
   ["get", "/geo/buscar", "Sugerencias de direcciones mientras se escribe (OpenStreetMap)", ["admin", "cliente", "empresa", "mostrador", "chofer"], { tag: "Ubicaciones", query: ["q", "cerca"], desc: "`q`: al menos 3 letras. `cerca`: nombre de la localidad para priorizar resultados. Devuelve `[{ direccion, detalle, localidad, lat, lng }]`. 503 si el servicio de mapas no responde." }],
   ["get", "/geo/reverse", "Dirección de un punto elegido en el mapa", ["admin", "cliente", "empresa", "mostrador", "chofer"], { tag: "Ubicaciones", query: ["lat", "lng"] }],
   ["get", "/geo/localidad", "Centro de una localidad (para abrir el mapa ahí)", ["admin", "cliente", "empresa", "mostrador", "chofer"], { tag: "Ubicaciones", query: ["nombre"] }],
+
+  // Notificaciones (siempre las del usuario de la sesión)
+  ["get", "/notificaciones", "Mis notificaciones, las más nuevas primero", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", list: true, desc: "Cada una: `{ id, tipo, titulo, mensaje, reservaId, datos, leida, createdAt }`. Tipos: `reserva_creada`." }],
+  ["patch", "/notificaciones", "Marcar todas como leídas (o no leídas)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "MarcarLeida" }],
+  ["get", "/notificaciones/no-leidas", "Cantidad de notificaciones sin leer", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", desc: "Devuelve `{ cantidad }`." }],
+  ["patch", "/notificaciones/{id}", "Marcar una notificación como leída (o no leída)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", params: [idParam()], body: "MarcarLeida", desc: "404 si no existe o es de otro usuario." }],
+  ["post", "/notificaciones/dispositivos", "Registrar este teléfono para recibir notificaciones push", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "DispositivoPush", created: true, desc: "Llamar después de iniciar sesión, con el token de Expo. Si el token era de otra cuenta, pasa a la de la sesión. Máximo 10 teléfonos por cuenta (se quitan los que hace más tiempo no se usan)." }],
+  ["delete", "/notificaciones/dispositivos", "Dejar de recibir push en este teléfono", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "TokenPush", desc: "Llamar al cerrar sesión, antes de borrar el token de la sesión." }],
 ];
 
 const str = (extra = {}) => ({ type: "string", ...extra });
@@ -185,6 +193,13 @@ const schemas = {
   EmpresaUpdate: { type: "object", properties: { nombre: str(), direccion: str(), telefono: str(), email: str({ format: "email" }) } },
   CambioPerfil: { type: "object", required: ["perfilId"], properties: { perfilId: { type: "integer", enum: [2, 3, 4, 5], description: "2 cliente · 3 mostrador · 4 chofer · 5 empresa" } } },
   AsignarDueno: { type: "object", required: ["usuarioId"], properties: { usuarioId: int() } },
+  MarcarLeida: { type: "object", required: ["leida"], properties: { leida: { type: "boolean", example: true } } },
+  TokenPush: { type: "object", required: ["token"], properties: { token: str({ maxLength: 255, pattern: "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]+\\]$", example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }) } },
+  DispositivoPush: {
+    type: "object",
+    required: ["token", "plataforma"],
+    properties: { token: str({ maxLength: 255, pattern: "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]+\\]$", example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }), plataforma: str({ enum: ["android", "ios"] }) },
+  },
   Comision: { type: "object", required: ["comisionPorcentaje"], properties: { comisionPorcentaje: { type: "number", minimum: 0, maximum: 100 } } },
   VincularMP: {
     type: "object",
