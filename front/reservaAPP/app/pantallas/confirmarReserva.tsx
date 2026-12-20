@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   ScrollView,
   Linking,
 } from "react-native";
-import { Redirect, router, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, router, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -141,6 +141,18 @@ function ChoferConfirmarReserva({
     dependencies: [id],
   });
 
+  // Al volver de registrar un cobro, recargar (la primera carga la hace useAsyncData).
+  const primeraVez = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (primeraVez.current) {
+        primeraVez.current = false;
+        return;
+      }
+      refetch();
+    }, [refetch])
+  );
+
   const reservasPendientes = reservas.filter((r) => !r.tieneVenta);
   const reservasConfirmadas = reservas.filter((r) => r.tieneVenta);
 
@@ -184,7 +196,7 @@ function ChoferConfirmarReserva({
     { key: "ubicacionDestino", label: "Ubi. Destino", width: 120 },
   ];
 
-  const columnsConAccion: DataTableColumn<Pasajero>[] = [
+  const columnsConAccion = (reservaId: number): DataTableColumn<Pasajero>[] => [
     ...columns,
     {
       key: "acciones",
@@ -192,7 +204,7 @@ function ChoferConfirmarReserva({
       width: 80,
       render: (item) => (
         <Pressable
-          onPress={() => handleEliminar(item.id, Number(id))}
+          onPress={() => handleEliminar(item.id, reservaId)}
           accessibilityLabel="Eliminar pasajero"
           accessibilityRole="button"
         >
@@ -210,7 +222,7 @@ function ChoferConfirmarReserva({
       </Text>
 
       <DataTable
-        columns={editable ? columnsConAccion : columns}
+        columns={editable ? columnsConAccion(item.reservaId) : columns}
         data={item.pasajeros}
         keyExtractor={(p) => p.id.toString()}
         emptyMessage="No hay pasajeros en esta reserva."
