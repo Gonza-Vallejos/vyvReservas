@@ -42,17 +42,17 @@ interface VentaDetalleGeneral {
   fechaViaje: string;
   precio: number;
   chofer: string;
-  medioTransporte_id: number;
+  medioTransporteId: number;
   pasajeros: Pasajero[];
   fecha: string;
   hora: string;
   totalVentas: number;
-  reserva_id: number;
+  reservaId: number;
   formaPago: string | null;
   subTotal: number | null;
   descuento: number | null;
   precioFinal: number | null;
-  ventas_id: number;
+  ventasId: number;
   empresa?: any;
 }
 

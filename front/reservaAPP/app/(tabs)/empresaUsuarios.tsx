@@ -21,7 +21,7 @@ interface Usuario {
   telefono: string;
   email: string;
   usuario: string;
-  perfil_id: number;
+  perfilId: number;
 }
 
 const MOSTRADOR = 3;
@@ -76,7 +76,7 @@ function UsuarioScreenContenido() {
       const data = await obtenerUsuariosPorEmpresa(userInfo.empresa_id);
       // El dueño ve mostradores y choferes; el mostrador, solo choferes.
       const visibles = (Array.isArray(data) ? data : []).filter((u: Usuario) =>
-        esDueno ? u.perfil_id === MOSTRADOR || u.perfil_id === CHOFER : u.perfil_id === CHOFER
+        esDueno ? u.perfilId === MOSTRADOR || u.perfilId === CHOFER : u.perfilId === CHOFER
       );
       setUsuarios(visibles);
     } catch {
@@ -96,19 +96,19 @@ function UsuarioScreenContenido() {
   const filtrados = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
     return usuarios.filter((u) => {
-      if (vista === "mostrador" && u.perfil_id !== MOSTRADOR) return false;
-      if (vista === "chofer" && u.perfil_id !== CHOFER) return false;
+      if (vista === "mostrador" && u.perfilId !== MOSTRADOR) return false;
+      if (vista === "chofer" && u.perfilId !== CHOFER) return false;
       if (!texto) return true;
       return [u.nombre, u.apellido, u.usuario, u.email, u.dni].some((c) => String(c ?? "").toLowerCase().includes(texto));
     });
   }, [usuarios, busqueda, vista]);
 
   const cambiarRol = async (u: Usuario, perfilId: number) => {
-    if (u.perfil_id === perfilId) return;
+    if (u.perfilId === perfilId) return;
     setCambiando(u.id);
     try {
       await actualizarPerfil(u.id, perfilId);
-      setUsuarios((prev) => prev.map((x) => (x.id === u.id ? { ...x, perfil_id: perfilId } : x)));
+      setUsuarios((prev) => prev.map((x) => (x.id === u.id ? { ...x, perfilId } : x)));
     } catch (e: any) {
       avisar("No se pudo cambiar el rol", e?.response?.data?.message || "Intentá de nuevo.");
     } finally {
@@ -169,8 +169,8 @@ function UsuarioScreenContenido() {
               @{u.usuario}
             </Text>
           </View>
-          <Badge variant={u.perfil_id === CHOFER ? "warning" : "accent"} size="sm">
-            {nombreRol(u.perfil_id)}
+          <Badge variant={u.perfilId === CHOFER ? "warning" : "accent"} size="sm">
+            {nombreRol(u.perfilId)}
           </Badge>
           <Ionicons name={abiertoEste ? "chevron-up" : "chevron-down"} size={18} color={textMuted} />
         </Pressable>
@@ -186,7 +186,7 @@ function UsuarioScreenContenido() {
                 <Text style={[styles.seccion, { color: textSecondary }]}>Rol</Text>
                 <View style={[styles.segmento, { backgroundColor: surfaceElevated }]}>
                   {[MOSTRADOR, CHOFER].map((rol) => {
-                    const activo = u.perfil_id === rol;
+                    const activo = u.perfilId === rol;
                     return (
                       <Pressable
                         key={rol}
@@ -247,8 +247,8 @@ function UsuarioScreenContenido() {
             onChange={setVista}
             options={[
               { key: "todos", label: "Todos", count: usuarios.length },
-              { key: "mostrador", label: "Mostrador", count: usuarios.filter((u) => u.perfil_id === MOSTRADOR).length },
-              { key: "chofer", label: "Choferes", count: usuarios.filter((u) => u.perfil_id === CHOFER).length },
+              { key: "mostrador", label: "Mostrador", count: usuarios.filter((u) => u.perfilId === MOSTRADOR).length },
+              { key: "chofer", label: "Choferes", count: usuarios.filter((u) => u.perfilId === CHOFER).length },
             ]}
           />
         </View>

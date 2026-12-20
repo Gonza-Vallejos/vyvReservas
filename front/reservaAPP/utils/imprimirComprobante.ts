@@ -143,7 +143,7 @@ export const generarHTMLComprobante = (data: any) => {
         </div>
 
           <div class="factura">
-            <strong>Factura  Nº 0001-${data.ventas_id}</strong><br />
+            <strong>Factura  Nº 0001-${data.ventasId}</strong><br />
             Fecha: ${formatDate(data.fecha)}<br />
             Forma de Pago: ${data.formaPago ?? 'N/A'}
           </div>
@@ -153,7 +153,7 @@ export const generarHTMLComprobante = (data: any) => {
         <table class="info-table">
           <tr><td>Nombre:</td><td>${data.usuario.nombre} ${data.usuario.apellido}</td></tr>
           <tr><td>Email:</td><td>${data.usuario.email ?? '-'}</td></tr>
-          <tr><td>Reserva N°:</td><td>${data.reserva_id}</td></tr>
+          <tr><td>Reserva N°:</td><td>${data.reservaId}</td></tr>
         </table>
 
         <div class="section-title">DETALLES DEL VIAJE</div>

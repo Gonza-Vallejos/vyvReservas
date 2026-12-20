@@ -50,7 +50,7 @@ function ModificarPasajeroContenido() {
           ubicacionOrigen: p?.ubicacionOrigen ?? p?.reserva?.ubicacionOrigen ?? "",
           ubicacionDestino: p?.ubicacionDestino ?? p?.reserva?.ubicacionDestino ?? "",
         });
-        setReservaId(p?.reserva_id ?? p?.reserva?.id ?? null);
+        setReservaId(p?.reservaId ?? p?.reserva?.id ?? null);
       } catch {
         setErrorApi("No pudimos cargar los datos del pasajero.");
       } finally {

@@ -51,7 +51,7 @@ export default function ModificarUsuario() {
         const datos = await obtenerUsuarioPorId(Number(id));
         const usuarioData = datos;
 
-        setPerfilId(usuarioData.perfil_id);
+        setPerfilId(usuarioData.perfilId);
 
         setUsuario({
           nombre: usuarioData.nombre ?? "",
@@ -60,7 +60,7 @@ export default function ModificarUsuario() {
           telefono: usuarioData.telefono?.toString() ?? "",
           usuario: usuarioData.usuario ?? "",
           contrsenia: usuario.contrsenia ?? "",
-          perfil_id: usuarioData.perfil_id?.toString() ?? "",
+          perfil_id: usuarioData.perfilId?.toString() ?? "",
         });
       } catch (error) {
         Alert.alert("Error", "No se pudo cargar el usuario");

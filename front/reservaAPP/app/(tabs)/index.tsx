@@ -85,7 +85,7 @@ export default function Index() {
         const reservasProximas = reservas.filter((r: any) => diaDe(r.Viaje) >= hoy);
         const pasajerosPorViaje: Record<number, number> = {};
         for (const r of reservasProximas) {
-          pasajerosPorViaje[r.viajes_id] = (pasajerosPorViaje[r.viajes_id] || 0) + (r.Pasajeros?.length || 0);
+          pasajerosPorViaje[r.viajesId] = (pasajerosPorViaje[r.viajesId] || 0) + (r.Pasajeros?.length || 0);
         }
         setResumen({
           stats: [

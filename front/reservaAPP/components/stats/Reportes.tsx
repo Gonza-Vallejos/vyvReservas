@@ -106,7 +106,7 @@ export function ListaClientes({ empresaId, ordenInicial }: { empresaId: number; 
   return (
     <ReporteBase<any>
       cargar={cargar}
-      clave={(c) => c.usuarios_id}
+      clave={(c) => c.usuarioId}
       textos={(c) => [c.Usuario?.nombre, c.Usuario?.apellido, c.Usuario?.email, c.Usuario?.usuario]}
       placeholder="Buscar por nombre, email o usuario"
       ordenes={ordenes}

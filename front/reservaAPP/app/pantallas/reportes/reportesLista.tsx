@@ -181,8 +181,8 @@ function ReportesContenido({ empresaId }: { empresaId: number }) {
       .sort((a, b) => (Number(b.totalGastado) || 0) - (Number(a.totalGastado) || 0))
       .slice(0, 5)
       .map((c) => ({
-        clave: String(c.usuarios_id),
-        etiqueta: [c.Usuario?.nombre, c.Usuario?.apellido].filter(Boolean).join(" ") || c.Usuario?.usuario || `Cliente ${c.usuarios_id}`,
+        clave: String(c.usuarioId),
+        etiqueta: [c.Usuario?.nombre, c.Usuario?.apellido].filter(Boolean).join(" ") || c.Usuario?.usuario || `Cliente ${c.usuarioId}`,
         detalle: `${c.cantidadReservas} ${c.cantidadReservas === 1 ? "reserva pagada" : "reservas pagadas"}`,
         valor: Number(c.totalGastado) || 0,
       }));

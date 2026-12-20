@@ -47,10 +47,10 @@ export const obtenerPasajerosPorEmpresa = async (empresaId: number) => {
   return { cantidad: pasajeros.length, pasajeros };
 };
 
-/** [{ usuarios_id, Usuario, cantidadReservas, totalGastado }] (reservas pagadas) */
+/** [{ usuarioId, Usuario, cantidadReservas, totalGastado }] (reservas pagadas) */
 const clientes = async (empresaId: number) =>
   ((await reporte(empresaId, "top-clientes")) || []).map((c: any) => ({
-    usuarios_id: c.usuario.id,
+    usuarioId: c.usuario.id,
     Usuario: c.usuario,
     cantidadReservas: c.cantidadReservas,
     totalGastado: c.totalGastado,
