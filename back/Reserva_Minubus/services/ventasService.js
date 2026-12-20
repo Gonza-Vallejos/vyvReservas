@@ -25,7 +25,7 @@ class VentasService {
    * pasajes = pasajeros activos, subtotal = precio del viaje × pasajes, fecha/hora = ahora.
    * Una reserva se cobra una sola vez (ni dos ventas, ni venta si ya se pagó por Mercado Pago).
    */
-  async create({ reserva_id, formaPago, descuento = 0 }) {
+  async create({ reserva_id, formaPago, descuento = 0, usuario_id = null }) {
     return sequelize.transaction(async (t) => {
       const reserva = await Reserva.findOne({
         where: { id: reserva_id, eliminado: "no" },
@@ -47,7 +47,7 @@ class VentasService {
 
       const ahora = new Date();
       const venta = await Ventas.create(
-        { reserva_id, totalVentas: pasajes, fecha: ahora, hora: ahora.toISOString().slice(11, 19) },
+        { reserva_id, usuario_id, totalVentas: pasajes, fecha: ahora, hora: ahora.toISOString().slice(11, 19) },
         { transaction: t }
       );
       const subTotal = round2(Number(viaje.precio) * pasajes);

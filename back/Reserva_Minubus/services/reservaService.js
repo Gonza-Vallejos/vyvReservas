@@ -481,14 +481,27 @@ class ReservaService {
       include: [
         { model: Pasajeros, required: false, where: { eliminado: "no" } },
         { model: Pago, required: false, where: { estado: "aprobado", eliminado: "no" }, attributes: ["id"] },
-        { model: Ventas, required: false, attributes: ["id"] },
+        {
+          model: Ventas,
+          required: false,
+          attributes: ["id", "usuario_id"],
+          include: [{ model: Usuario, as: "RegistradoPor", attributes: ["id", "nombre", "apellido"], required: false }],
+        },
         ...(conCliente ? [{ model: Usuario, attributes: ["id", "nombre", "apellido", "email", "telefono"] }] : []),
       ],
       order: [["id", "ASC"]],
     });
     return reservas.map((r) => {
       const { Pagos = [], Ventas: ventas = [], ...reserva } = r.get({ plain: true });
-      return { ...reserva, pagado: Pagos.length > 0 || ventas.length > 0 };
+      const venta = ventas[0];
+      const quien = venta?.RegistradoPor;
+      return {
+        ...reserva,
+        pagado: Pagos.length > 0 || ventas.length > 0,
+        // Cómo se pagó y, si fue en mostrador, quién registró el cobro (null en cobros viejos).
+        medioPago: Pagos.length > 0 ? "online" : venta ? "mostrador" : null,
+        cobradoPor: quien ? { id: quien.id, nombre: [quien.nombre, quien.apellido].filter(Boolean).join(" ") } : null,
+      };
     });
   }
 

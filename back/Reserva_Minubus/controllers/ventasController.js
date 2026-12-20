@@ -25,7 +25,8 @@ exports.obtenerVentasPorId = async (req, res) => {
 exports.crearVenta = async (req, res) => {
   try {
     const { reserva_id, formaPago, descuento } = req.body;
-    const nuevaVenta = await ventasService.create({ reserva_id, formaPago, descuento });
+    // Quién cobra sale del token, nunca del cuerpo de la petición.
+    const nuevaVenta = await ventasService.create({ reserva_id, formaPago, descuento, usuario_id: req.usuario.id });
     sendSuccess(res, nuevaVenta, "Venta registrada", 201);
   } catch (error) {
     sendError(res, error.status ? error.message : "Error al crear la venta", error.status || 500, error);

@@ -31,7 +31,7 @@ export const listarReservasPorViaje = async (viajeId: number): Promise<any[]> =>
 /** Cancela la reserva (libera los asientos). */
 export const eliminarReserva = async (id: number) => datos(await apiClient.delete(`/reservas/${id}`));
 
-/** [{ reservaId, fechaReserva, usuarios_id, pasajeros, pagado }] */
+/** [{ reservaId, fechaReserva, usuarios_id, pasajeros, pagado, medioPago, cobradoPor }] */
 export const listarReservasYPasajerosPorViaje = async (viajeId: number) =>
   (await listarReservasPorViaje(viajeId)).map((r: any) => ({
     reservaId: r.id,
@@ -39,6 +39,8 @@ export const listarReservasYPasajerosPorViaje = async (viajeId: number) =>
     usuarios_id: r.usuarios_id,
     pasajeros: r.Pasajeros || [],
     pagado: r.pagado,
+    medioPago: r.medioPago ?? null,
+    cobradoPor: r.cobradoPor ?? null,
   }));
 
 /** Quita un pasajero de su reserva (libera el asiento). */

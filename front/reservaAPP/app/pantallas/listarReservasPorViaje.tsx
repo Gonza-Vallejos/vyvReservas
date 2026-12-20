@@ -7,11 +7,14 @@ import { useThemeColor } from "@/components/Themed";
 import { Badge, Button, Card, ChipGroup, EmptyState, SearchBar, StatTile } from "@/components/ui";
 import { listarReservasPorViaje } from "@/services/reservaService";
 import { formatDate } from "@/utils/dateFormatter";
+import { textoCobro } from "@/utils/cobros";
 
 interface Reserva {
   id: number;
   fechaReserva: string;
   pagado?: boolean;
+  medioPago?: "online" | "mostrador" | null;
+  cobradoPor?: { id: number; nombre: string } | null;
   Usuario?: { nombre?: string; apellido?: string; email?: string; telefono?: string | number };
   Pasajeros?: { id: number; nombre: string; apellido: string; dni?: string | number }[];
 }
@@ -158,6 +161,7 @@ function ReservasPorViajeContenido() {
                     {formatDate(r.fechaReserva)}
                     {cliente ? ` · ${cliente}` : ""}
                   </Text>
+                  {!!textoCobro(r) && <Text style={[styles.sub, { color: success, fontWeight: "700" }]}>{textoCobro(r)}</Text>}
                 </View>
                 <Badge variant={r.pagado ? "success" : "warning"} icon={r.pagado ? "checkmark-circle" : "time-outline"} size="sm">
                   {r.pagado ? "Pagada" : "Sin pagar"}

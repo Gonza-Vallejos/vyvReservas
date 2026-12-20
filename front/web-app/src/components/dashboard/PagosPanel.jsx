@@ -77,6 +77,8 @@ const PagosPanel = ({ esAdmin, empresaId = null }) => {
   const [rango, setRango] = useState({ desde: '', hasta: '' });
   const [estado, setEstado] = useState('');
   const [tipo, setTipo] = useState('');
+  // Filtro por quién registró el cobro en mostrador: { id, nombre } o null.
+  const [cobrador, setCobrador] = useState(null);
   // La página vuelve a 1 si cambia la empresa elegida en el filtro del panel.
   const [paginaEstado, setPaginaEstado] = useState({ empresaId, n: 1 });
   const pagina = paginaEstado.empresaId === empresaId ? paginaEstado.n : 1;
@@ -88,9 +90,10 @@ const PagosPanel = ({ esAdmin, empresaId = null }) => {
     const p = { ...rangoDe(periodo, rango), page: pagina, limit: POR_PAGINA };
     if (estado) p.estado = estado;
     if (tipo) p.tipo = tipo;
+    if (cobrador) p.registradoPor = cobrador.id;
     if (esAdmin && empresaId) p.empresaId = empresaId;
     return p;
-  }, [periodo, rango, estado, tipo, pagina, esAdmin, empresaId]);
+  }, [periodo, rango, estado, tipo, cobrador, pagina, esAdmin, empresaId]);
   const clave = `${JSON.stringify(params)}#${recarga}`;
   const cargando = resultado?.clave !== clave;
 
@@ -110,6 +113,7 @@ const PagosPanel = ({ esAdmin, empresaId = null }) => {
   const filas = datos?.data || [];
   const meta = datos?.meta;
   const porDia = datos?.porDia || [];
+  const porCobrador = datos?.porCobrador || [];
   const noCobrados = (resumen?.porEstado?.rechazado?.cantidad || 0) + (resumen?.porEstado?.cancelado?.cantidad || 0);
 
   return (
@@ -185,6 +189,55 @@ const PagosPanel = ({ esAdmin, empresaId = null }) => {
         )}
       </div>
 
+      {cobrador && (
+        <div className="dashboard-chips" style={{ marginBottom: 'var(--space-4)' }}>
+          <button type="button" className="dashboard-view-mode-tab dashboard-view-mode-tab--active" onClick={() => conPagina1(setCobrador)(null)}
+            aria-label={`Quitar filtro: cobros registrados por ${cobrador.nombre}`}>
+            Registrados por {cobrador.nombre} ✕
+          </button>
+        </div>
+      )}
+
+      {porCobrador.length > 0 && (
+        <Card style={{ marginBottom: 'var(--space-5)' }}>
+          <h3 className="dashboard-chart-card__title">Caja por persona</h3>
+          <p className="dashboard-table__text" style={{ marginTop: 0 }}>
+            Cobros en mostrador aprobados del período, según quién los registró. Tocá una persona para ver solo sus cobros.
+          </p>
+          <div className="table-responsive-container">
+            <table className="dashboard-table">
+              <caption className="sr-only">Cobros en mostrador por persona</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Registró</th>
+                  <th scope="col">Cobros</th>
+                  <th scope="col">Total cobrado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {porCobrador.map((c) => (
+                  <tr key={c.id ?? 'sin-dato'}>
+                    <td>
+                      {c.id ? (
+                        <button type="button" className="dashboard-filter-bar__clear" style={{ padding: 0, border: 'none', background: 'none' }}
+                          onClick={() => conPagina1(setCobrador)(cobrador?.id === c.id ? null : { id: c.id, nombre: c.nombre })}>
+                          <span className="dashboard-table__title">{c.nombre || `Usuario #${c.id}`}</span>
+                        </button>
+                      ) : (
+                        <span className="dashboard-table__title">Sin dato</span>
+                      )}
+                      <div className="dashboard-table__text">{c.id ? (c.perfil || '') : 'Cobros anteriores a este registro'}</div>
+                    </td>
+                    <td><div className="dashboard-table__text">{c.cantidad}</div></td>
+                    <td><div className="dashboard-table__title">{formatCurrency(c.cobrado)}</div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
       {porDia.length > 0 && (
         <Card className="dashboard-chart-card" style={{ marginBottom: 'var(--space-5)' }}>
           <h3 className="dashboard-chart-card__title">Cobrado por día</h3>
@@ -233,6 +286,13 @@ const PagosPanel = ({ esAdmin, empresaId = null }) => {
                       <td>
                         <div className="dashboard-table__title">#{p.comprobante}</div>
                         <div className="dashboard-table__text">{p.formaPago || (p.tipo === 'mostrador' ? 'Mostrador' : 'Mercado Pago')}{p.mpPaymentId ? ` · MP ${p.mpPaymentId}` : ''}</div>
+                        {p.tipo === 'mostrador' && (
+                          <div className="dashboard-table__text">
+                            Registró: {p.registradoPor
+                              ? `${[p.registradoPor.nombre, p.registradoPor.apellido].filter(Boolean).join(' ')}${p.registradoPor.perfil ? ` (${p.registradoPor.perfil})` : ''}`
+                              : 'sin dato'}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <div className="dashboard-table__title">#{p.reservaId} · {p.viaje ? `${p.viaje.origenLocalidad} → ${p.viaje.destinoLocalidad}` : 'Sin viaje'}</div>
