@@ -17,7 +17,8 @@ const cobrosService = require("../services/cobrosService");
 const recorridoService = require("../services/recorridoService");
 const geoService = require("../services/geoService");
 const ventasService = require("../services/ventasService");
-ventasService.create = async (data) => ({ id: 1, ...data });
+let ultimaVenta = null;
+ventasService.create = async (data) => { ultimaVenta = data; return { id: 1, ...data }; };
 
 let ultimaReserva = null;
 reservaService.getById = async (id) => ({ id: Number(id) });
@@ -211,7 +212,7 @@ test("cambio de perfil: reglas por rol", async () => {
 test("GET /api/v1/pagos: admin filtra por empresa; la empresa ve solo lo suyo", async () => {
   const admin = await api.request("GET", "/api/v1/pagos?desde=2026-11-01&hasta=2026-11-30&estado=rechazado&empresaId=7", { token: TOKENS.ADMIN });
   assert.equal(admin.status, 200, admin.text);
-  assert.deepEqual(ultimoFiltroCobros, { desde: "2026-11-01", hasta: "2026-11-30", estado: "rechazado", tipo: undefined, empresaId: 7 });
+  assert.deepEqual(ultimoFiltroCobros, { desde: "2026-11-01", hasta: "2026-11-30", estado: "rechazado", tipo: undefined, empresaId: 7, registradoPor: undefined });
   assert.ok(admin.json.resumen && Array.isArray(admin.json.porDia) && admin.json.meta);
 
   const empresa = await api.request("GET", "/api/v1/pagos?empresaId=7", { token: TOKENS.EMPRESA_1 });
@@ -221,7 +222,11 @@ test("GET /api/v1/pagos: admin filtra por empresa; la empresa ve solo lo suyo", 
   const cliente = await api.request("GET", "/api/v1/pagos", { token: TOKENS.CLIENTE_A });
   assert.equal(cliente.status, 403);
 
-  for (const q of ["desde=11-2026", "desde=2026-11-30&hasta=2026-11-01", "estado=raro", "tipo=efectivo"]) {
+  const porPersona = await api.request("GET", "/api/v1/pagos?registradoPor=60", { token: TOKENS.EMPRESA_1 });
+  assert.equal(porPersona.status, 200, porPersona.text);
+  assert.equal(ultimoFiltroCobros.registradoPor, 60);
+
+  for (const q of ["desde=11-2026", "desde=2026-11-30&hasta=2026-11-01", "estado=raro", "tipo=efectivo", "registradoPor=abc"]) {
     const res = await api.request("GET", `/api/v1/pagos?${q}`, { token: TOKENS.ADMIN });
     assert.equal(res.status, 400, q);
   }
@@ -238,4 +243,13 @@ test("GET /api/v1/geo/buscar: pide sesión y valida el texto", async () => {
   assert.equal(ok.json.data[0].direccion, "Junín 1200");
   const malPunto = await api.request("GET", "/api/v1/geo/reverse?lat=200&lng=0", { token: TOKENS.CLIENTE_A });
   assert.equal(malPunto.status, 400);
+});
+
+test("la venta guarda quién la registró (del token, no del cuerpo)", async () => {
+  const res = await api.request("POST", "/api/v1/ventas", { token: TOKENS.CHOFER_1, body: { reserva_id: 300, formaPago: "Efectivo", usuario_id: 999 } });
+  assert.equal(res.status, 201, res.text);
+  assert.equal(ultimaVenta.usuario_id, 60);
+  const mostrador = await api.request("POST", "/api/v1/ventas", { token: TOKENS.MOSTRADOR_1, body: { reserva_id: 302, formaPago: "Transferencia" } });
+  assert.equal(mostrador.status, 201, mostrador.text);
+  assert.equal(ultimaVenta.usuario_id, 71);
 });

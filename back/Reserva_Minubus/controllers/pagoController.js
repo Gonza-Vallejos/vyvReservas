@@ -219,9 +219,9 @@ exports.oauthCallback = async (req, res) => {
 exports.listarCobros = async (req, res) => {
   try {
     const pagination = parsePagination(req);
-    const { desde, hasta, estado, tipo } = req.query;
+    const { desde, hasta, estado, tipo, registradoPor } = req.query;
     const empresaId = isAdmin(req.usuario) ? req.query.empresaId || null : req.usuario.id_empresa;
-    const r = await cobrosService.listar({ desde, hasta, estado, tipo, empresaId }, pagination);
+    const r = await cobrosService.listar({ desde, hasta, estado, tipo, empresaId, registradoPor }, pagination);
     res.status(200).json({
       success: true,
       message: "Pagos obtenidos",
@@ -229,6 +229,7 @@ exports.listarCobros = async (req, res) => {
       meta: buildMeta(pagination, r.count),
       resumen: r.resumen,
       porDia: r.porDia,
+      porCobrador: r.porCobrador,
     });
   } catch (error) {
     sendError(res, "Error al obtener los pagos", 500, error);

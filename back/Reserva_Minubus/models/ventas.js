@@ -12,6 +12,12 @@ module.exports = (sequelize, DataTypes) => {
       Ventas.hasMany(models.DetalleVenta, {
         foreignKey: "ventas_id",
       });
+      // Quién registró el cobro (mostrador o chofer). NULL en cobros anteriores a este dato.
+      Ventas.belongsTo(models.Usuario, {
+        as: "RegistradoPor",
+        foreignKey: "usuario_id",
+        targetKey: "id",
+      });
     }
   }
 
@@ -32,6 +38,10 @@ module.exports = (sequelize, DataTypes) => {
       reserva_id: {
         type: DataTypes.INTEGER,
         allowNull: false,
+      },
+      usuario_id: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
       },
       eliminado: {
         type: DataTypes.STRING,

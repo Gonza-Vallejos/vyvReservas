@@ -142,6 +142,9 @@ const filtroCobros = [
   query("empresaId").optional({ values: "falsy" })
     .isInt({ min: 1 }).withMessage("empresaId debe ser un número entero positivo.")
     .toInt(),
+  query("registradoPor").optional({ values: "falsy" })
+    .isInt({ min: 1 }).withMessage("registradoPor debe ser un número entero positivo.")
+    .toInt(),
   handleValidation,
 ];
 

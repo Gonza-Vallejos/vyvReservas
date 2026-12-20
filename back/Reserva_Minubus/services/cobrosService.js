@@ -17,7 +17,7 @@ const MOVIMIENTOS = `
   SELECT 'mercadopago' AS tipo, p.id, p.reserva_id, p."fechaCreacion" AS fecha, p.estado,
          p.monto, p.monto_comision AS comision, p.monto_empresa AS neto,
          p.porcentaje_comision, NULL::varchar AS forma_pago, p.mp_payment_id,
-         COALESCE(p.empresa_id, mt.empresa_id) AS empresa_id
+         COALESCE(p.empresa_id, mt.empresa_id) AS empresa_id, NULL::int AS registrado_por
     FROM "Pagos" p
     JOIN "Reservas" r ON r.id = p.reserva_id
     LEFT JOIN "Viajes" v ON v.id = r.viajes_id
@@ -25,7 +25,7 @@ const MOVIMIENTOS = `
    WHERE p.eliminado = 'no'
   UNION ALL
   SELECT 'mostrador', ve.id, ve.reserva_id, ((ve.fecha + ve.hora) AT TIME ZONE 'UTC'), 'aprobado',
-         dv.total, 0, dv.total, 0, dv.forma_pago, NULL, mt.empresa_id
+         dv.total, 0, dv.total, 0, dv.forma_pago, NULL, mt.empresa_id, ve.usuario_id
     FROM "Ventas" ve
     JOIN (SELECT ventas_id, SUM("precioFinal") AS total, MIN("formaPago") AS forma_pago
             FROM "DetalleVenta" WHERE eliminado = 'no' GROUP BY ventas_id) dv ON dv.ventas_id = ve.id
@@ -35,7 +35,7 @@ const MOVIMIENTOS = `
    WHERE ve.eliminado = 'no'
 `;
 
-const filtros = ({ desde, hasta, estado, tipo, empresaId }) => {
+const filtros = ({ desde, hasta, estado, tipo, empresaId, registradoPor }) => {
   const where = [];
   const params = { zona: ZONA };
   if (desde) { where.push(`(m.fecha AT TIME ZONE :zona)::date >= :desde`); params.desde = desde; }
@@ -43,10 +43,13 @@ const filtros = ({ desde, hasta, estado, tipo, empresaId }) => {
   if (estado) { where.push(`m.estado = :estado`); params.estado = estado; }
   if (tipo) { where.push(`m.tipo = :tipo`); params.tipo = tipo; }
   if (empresaId) { where.push(`m.empresa_id = :empresaId`); params.empresaId = empresaId; }
+  if (registradoPor) { where.push(`m.registrado_por = :registradoPor`); params.registradoPor = registradoPor; }
   return { sql: where.length ? `WHERE ${where.join(" AND ")}` : "", params };
 };
 
 const num = (v) => Math.round((Number(v) || 0) * 100) / 100;
+
+const PERFIL_NOMBRE = { 1: "administrador", 3: "mostrador", 4: "chofer", 5: "empresa" };
 
 class CobrosService {
   /**
@@ -64,6 +67,7 @@ class CobrosService {
               e.nombre AS empresa_nombre,
               v.id AS viaje_id, v."origenLocalidad", v."destinoLocalidad", v."fechaViaje", v."horarioSalida",
               u.id AS usuario_id, u.nombre AS usuario_nombre, u.apellido AS usuario_apellido, u.email AS usuario_email,
+              rp.nombre AS rp_nombre, rp.apellido AS rp_apellido, rp.perfil_id AS rp_perfil,
               (SELECT COUNT(*) FROM pasajeros pa WHERE pa.reserva_id = r.id AND pa.eliminado = 'no')::int AS pasajeros,
               (EXISTS (SELECT 1 FROM "Pagos" p2 WHERE p2.reserva_id = r.id AND p2.estado = 'aprobado' AND p2.eliminado = 'no')
                 OR EXISTS (SELECT 1 FROM "Ventas" v2 WHERE v2.reserva_id = r.id AND v2.eliminado = 'no')) AS reserva_pagada
@@ -71,6 +75,7 @@ class CobrosService {
          JOIN "Reservas" r ON r.id = m.reserva_id
          LEFT JOIN "Viajes" v ON v.id = r.viajes_id
          LEFT JOIN "Usuarios" u ON u.id = r.usuarios_id
+         LEFT JOIN "Usuarios" rp ON rp.id = m.registrado_por
          LEFT JOIN "Empresa" e ON e.id = m.empresa_id
          ${sql}
         ORDER BY m.fecha DESC, m.id DESC
@@ -90,6 +95,17 @@ class CobrosService {
        SELECT (m.fecha AT TIME ZONE :zona)::date AS dia, COUNT(*)::int AS cantidad, SUM(m.monto) AS monto
          FROM m ${sql ? `${sql} AND` : "WHERE"} m.estado = 'aprobado'
         GROUP BY 1 ORDER BY 1`,
+      { type: QueryTypes.SELECT, replacements: params }
+    );
+
+    // Caja por persona: cobros de mostrador aprobados, agrupados por quién los registró.
+    const porCobrador = await sequelize.query(
+      `${base}
+       SELECT m.registrado_por AS id, rp.nombre, rp.apellido, rp.perfil_id,
+              COUNT(*)::int AS cantidad, SUM(m.monto) AS cobrado
+         FROM m LEFT JOIN "Usuarios" rp ON rp.id = m.registrado_por
+         ${sql ? `${sql} AND` : "WHERE"} m.tipo = 'mostrador' AND m.estado = 'aprobado'
+        GROUP BY 1, 2, 3, 4 ORDER BY cobrado DESC`,
       { type: QueryTypes.SELECT, replacements: params }
     );
 
@@ -138,10 +154,21 @@ class CobrosService {
           fechaViaje: f.fechaViaje, horarioSalida: f.horarioSalida,
         } : null,
         cliente: f.usuario_id ? { id: f.usuario_id, nombre: f.usuario_nombre, apellido: f.usuario_apellido, email: f.usuario_email } : null,
+        registradoPor: f.registrado_por
+          ? { id: f.registrado_por, nombre: f.rp_nombre, apellido: f.rp_apellido, perfil: PERFIL_NOMBRE[f.rp_perfil] || null }
+          : null,
       })),
       count: resumen.cantidad,
       resumen,
       porDia: porDia.map((d) => ({ dia: d.dia, cantidad: d.cantidad, monto: num(d.monto) })),
+      // id null = cobros registrados antes de guardar quién cobraba.
+      porCobrador: porCobrador.map((c) => ({
+        id: c.id,
+        nombre: c.id ? [c.nombre, c.apellido].filter(Boolean).join(" ") : null,
+        perfil: c.id ? PERFIL_NOMBRE[c.perfil_id] || null : null,
+        cantidad: c.cantidad,
+        cobrado: num(c.cobrado),
+      })),
     };
   }
 }
