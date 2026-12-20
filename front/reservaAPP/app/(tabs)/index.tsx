@@ -1,5 +1,6 @@
 import React, { useCallback, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { useAuth } from "../../context/AuthContext";
 import { useThemeColor } from "@/components/Themed";
@@ -9,10 +10,11 @@ import HeaderBand from "@/components/ui/HeaderBand";
 import QuickActions, { QuickActionItem } from "@/components/ui/QuickActions";
 import SectionHeader from "@/components/ui/SectionHeader";
 import StatTile from "@/components/ui/StatTile";
-import ListRow from "@/components/ui/ListRow";
+import FechaViaje, { TonoFecha } from "@/components/ui/FechaViaje";
+import { faltan } from "@/utils/fechas";
 import { obtenerViajesPorEmpresa, obtenerViajesPorChofer } from "../../services/viajeServices";
 import { obtenerReservasPorEmpresa, obtenerReservas } from "../../services/reservaService";
-import { formatDate, formatTime } from "@/utils/dateFormatter";
+import { formatTime } from "@/utils/dateFormatter";
 
 type Rol = "cliente" | "empresa" | "mostrador" | "chofer" | "admin";
 
@@ -47,11 +49,19 @@ const hoyISO = () => {
 const diaDe = (v: any) => String(v?.fechaViaje ?? "").slice(0, 10);
 const claveOrden = (v: any) => `${diaDe(v)} ${String(v?.horarioSalida ?? "")}`;
 const ruta = (v: any) => `${v?.origenLocalidad ?? "?"} → ${v?.destinoLocalidad ?? "?"}`;
-const cuando = (v: any) => `${formatDate(v?.fechaViaje)} · ${formatTime(v?.horarioSalida)}`;
+const hora = (v: any) => `${formatTime(v?.horarioSalida)} hs`;
 
 interface Resumen {
   stats: { label: string; value: string | number; icon: any; color?: string }[];
-  proximos: { key: string; title: string; subtitle: string; right?: string; rightSub?: string; onPress?: () => void }[];
+  proximos: {
+    key: string;
+    fecha: string;
+    title: string;
+    subtitle: string;
+    /** Etiqueta de estado (por ejemplo "Pagada") y su color. */
+    estado?: { texto: string; tono: TonoFecha };
+    onPress?: () => void;
+  }[];
 }
 
 export default function Index() {
@@ -95,10 +105,9 @@ export default function Index() {
           ],
           proximos: proximos.slice(0, 4).map((v: any) => ({
             key: String(v.id),
+            fecha: diaDe(v),
             title: ruta(v),
-            subtitle: cuando(v),
-            right: String(pasajerosPorViaje[v.id] || 0),
-            rightSub: "pasajeros",
+            subtitle: `${hora(v)} · ${pasajerosPorViaje[v.id] || 0} pasajeros`,
             onPress: () => router.push({ pathname: "/pantallas/listarReservasPorViaje", params: { id: v.id } }),
           })),
         });
@@ -112,8 +121,9 @@ export default function Index() {
           ],
           proximos: proximos.slice(0, 4).map((v: any) => ({
             key: String(v.id),
+            fecha: diaDe(v),
             title: ruta(v),
-            subtitle: cuando(v),
+            subtitle: hora(v),
             onPress: () =>
               router.push({
                 pathname: "/pantallas/choferListaPasajeros",
@@ -130,10 +140,13 @@ export default function Index() {
           stats: [],
           proximos: proximas.slice(0, 3).map((r: any) => ({
             key: String(r.id),
+            fecha: diaDe(r.Viaje),
             title: ruta(r.Viaje),
-            subtitle: cuando(r.Viaje),
-            right: r.estadoPago === "aprobado" ? "Pagada" : "Pendiente",
-            rightSub: `${r.Pasajeros?.length || 0} pasajero${(r.Pasajeros?.length || 0) === 1 ? "" : "s"}`,
+            subtitle: `${hora(r.Viaje)} · ${r.Pasajeros?.length || 0} pasajero${(r.Pasajeros?.length || 0) === 1 ? "" : "s"}`,
+            estado:
+              r.estadoPago === "aprobado"
+                ? { texto: "Pagada", tono: "success" as const }
+                : { texto: "Falta pagar", tono: "warning" as const },
             onPress: () => router.push({ pathname: "/pantallas/confirmarReserva", params: { reservaId: String(r.id) } }),
           })),
         });
@@ -270,26 +283,21 @@ export default function Index() {
               onAction={() => router.push(verTodo as any)}
               style={{ paddingHorizontal: 4 }}
             />
-            <Card padded={false} style={styles.card}>
-              {cargando && !resumen ? (
+            {cargando && !resumen ? (
+              <Card style={styles.card}>
                 <ActivityIndicator color={primary} style={{ paddingVertical: 24 }} />
-              ) : resumen && resumen.proximos.length > 0 ? (
-                resumen.proximos.map((p, i) => (
-                  <ListRow
-                    key={p.key}
-                    icon="bus"
-                    title={p.title}
-                    subtitle={p.subtitle}
-                    right={p.right}
-                    rightSub={p.rightSub}
-                    onPress={p.onPress}
-                    last={i === resumen.proximos.length - 1}
-                  />
-                ))
-              ) : (
+              </Card>
+            ) : resumen && resumen.proximos.length > 0 ? (
+              <View style={styles.lista}>
+                {resumen.proximos.map((p, i) => (
+                  <ProximoViaje key={p.key} item={p} destacado={i === 0} />
+                ))}
+              </View>
+            ) : (
+              <Card style={styles.card}>
                 <Text style={[styles.vacio, { color: textSecondary }]}>{vacio}</Text>
-              )}
-            </Card>
+              </Card>
+            )}
           </View>
         )}
       </View>
@@ -297,7 +305,80 @@ export default function Index() {
   );
 }
 
+/** Viaje próximo: bloque de fecha grande, cuánto falta, ruta y hora. El primero va destacado. */
+function ProximoViaje({ item, destacado }: { item: Resumen["proximos"][number]; destacado: boolean }) {
+  const text = useThemeColor({}, "text");
+  const textSecondary = useThemeColor({}, "textSecondary");
+  const textMuted = useThemeColor({}, "textMuted");
+  const primary = useThemeColor({}, "primary");
+  const surface = useThemeColor({}, "surface");
+  const colores: Record<TonoFecha, string> = {
+    primary,
+    success: useThemeColor({}, "success"),
+    warning: useThemeColor({}, "warning"),
+    muted: textMuted,
+  };
+  const cuanto = faltan(item.fecha);
+
+  return (
+    <Pressable
+      onPress={item.onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.viaje,
+        { backgroundColor: surface, opacity: pressed ? 0.85 : 1 },
+        destacado && { borderColor: primary, borderWidth: 2 },
+      ]}
+    >
+      <FechaViaje fecha={item.fecha} tono="primary" />
+      <View style={{ flex: 1 }}>
+        <View style={styles.filaChips}>
+          {!!cuanto && (
+            <View style={[styles.chip, { backgroundColor: destacado ? primary : `${primary}18` }]}>
+              <Text style={[styles.chipTexto, { color: destacado ? "#FFFFFF" : primary }]}>{cuanto}</Text>
+            </View>
+          )}
+          {!!item.estado && (
+            <View style={[styles.chip, { backgroundColor: `${colores[item.estado.tono]}18` }]}>
+              <Text style={[styles.chipTexto, { color: colores[item.estado.tono] }]}>{item.estado.texto}</Text>
+            </View>
+          )}
+        </View>
+        <Text style={[styles.viajeRuta, { color: text }]} numberOfLines={2}>
+          {item.title}
+        </Text>
+        <View style={styles.filaHora}>
+          <Ionicons name="time-outline" size={14} color={textSecondary} />
+          <Text style={[styles.viajeHora, { color: textSecondary }]}>{item.subtitle}</Text>
+        </View>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={textMuted} />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
+  lista: { gap: 10 },
+  viaje: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "transparent",
+    shadowColor: "#0F172A",
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  filaChips: { flexDirection: "row", gap: 6, marginBottom: 4, flexWrap: "wrap" },
+  chip: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  chipTexto: { fontSize: 11, fontWeight: "800" },
+  viajeRuta: { fontSize: 16, fontWeight: "800" },
+  filaHora: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 3 },
+  viajeHora: { fontSize: 13, fontWeight: "600" },
   band: { paddingBottom: 56 },
   rol: { fontSize: 14, fontWeight: "600", opacity: 0.9 },
   overlap: { marginTop: -44, paddingHorizontal: 16, gap: 14 },
