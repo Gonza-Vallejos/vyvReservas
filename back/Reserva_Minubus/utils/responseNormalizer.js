@@ -21,6 +21,11 @@ const convertKeys = (obj, visited = new WeakSet()) => {
   }
   
   if (typeof obj !== 'object') return obj;
+
+  // Las fechas se devuelven tal cual (al serializar quedan como texto ISO);
+  // recorrerlas como objeto las convertía en {}.
+  if (obj instanceof Date) return obj;
+  if (Buffer.isBuffer(obj)) return obj;
   
   // Prevent infinite recursion for circular references
   if (visited.has(obj)) return obj;
