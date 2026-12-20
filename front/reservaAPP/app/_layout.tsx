@@ -78,7 +78,6 @@ export default function RootLayout() {
     "/pantallas/detalleViaje": "Detalle del viaje",
     "/pantallas/editarTransporte": "Modificar Transporte",
     "/pantallas/editarViaje": "Modificar Viaje",
-    "/pantallas/listarReservasPorViaje": "Reservas del Viaje",
     "/pantallas/modificarEmpresa": "Modificar Empresa",
     "/pantallas/modificarPasajero": "Modificar Pasajero",
     "/pantallas/modificarUsuario": "Modificar Usuario",
@@ -86,8 +85,18 @@ export default function RootLayout() {
     "/pantallas/pagoFallido": "Pago no completado",
     "/pantallas/realizarReserva": "Nueva reserva",
     "/pantallas/seleccionarAsientos": "Seleccionar asientos",
-    "/pantallas/ventaReserva": "Nueva venta",
     "/pantallas/reportes/reportesLista": "Estadísticas",
+    "/pantallas/reportes/gananciaTotal": "Ganancia total",
+    "/pantallas/reportes/gananciaPorViaje": "Ganancia por viaje",
+    "/pantallas/reportes/viajesReservados": "Viajes más reservados",
+    "/pantallas/reportes/viajesTransportes": "Viajes por transporte",
+    "/pantallas/reportes/pasajerosEmpresa": "Pasajeros",
+    "/pantallas/reportes/clienteMasReservas": "Clientes que más reservan",
+    "/pantallas/reportes/clientesVentasConfirmadas": "Clientes con pagos",
+    "/pantallas/reportes/clientesVentasNoConfirmadas": "Reservas sin pagar",
+    "/pantallas/viajesChofer": "Viajes asignados",
+    "/pantallas/ventaReserva": "Registrar cobro",
+    "/pantallas/listarReservasPorViaje": "Reservas del viaje",
   };
 
   const tituloHeader = titulosPorRuta[pathname] || "V&V Reservas";
