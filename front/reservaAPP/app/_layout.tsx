@@ -87,7 +87,7 @@ export default function RootLayout() {
     "/pantallas/realizarReserva": "Nueva reserva",
     "/pantallas/seleccionarAsientos": "Seleccionar asientos",
     "/pantallas/ventaReserva": "Nueva venta",
-    "/pantallas/reportes/reportesLista": "Reportes",
+    "/pantallas/reportes/reportesLista": "Estadísticas",
   };
 
   const tituloHeader = titulosPorRuta[pathname] || "V&V Reservas";

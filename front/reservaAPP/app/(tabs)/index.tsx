@@ -165,7 +165,7 @@ export default function Index() {
           { icon: "ticket", label: "Reservas", onPress: ir("/(tabs)/listarReservas"), color: success },
           { icon: "bus", label: "Transportes", onPress: ir("/(tabs)/listarTransportes"), color: "#0EA5E9" },
           { icon: "people", label: "Empleados", onPress: ir("/(tabs)/empresaUsuarios"), color: "#8B5CF6" },
-          { icon: "stats-chart", label: "Reportes", onPress: ir("/pantallas/reportes/reportesLista"), color: warning },
+          { icon: "stats-chart", label: "Estadísticas", onPress: ir("/pantallas/reportes/reportesLista"), color: warning },
           { icon: "person", label: "Mi perfil", onPress: ir("/perfil"), color: "#64748B" },
         ];
       case "mostrador":
