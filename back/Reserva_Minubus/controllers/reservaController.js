@@ -83,6 +83,7 @@ exports.actualizarReserva = async (req, res) => {
     if (!actualizado) return sendError(res, "Pasajero no encontrado", 404);
     sendSuccess(res, null, "Pasajero actualizado");
   } catch (error) {
+    if (error.code === "PASAJERO_YA_EN_VIAJE") return sendError(res, error.message, error.status, error);
     sendError(res, "Error al actualizar la reserva", 500, error);
   }
 };
