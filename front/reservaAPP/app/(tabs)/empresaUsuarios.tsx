@@ -1,23 +1,17 @@
-import React, { useEffect, useState, useRef } from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
-  Alert,
-  Button,
-  Platform,
-} from "react-native";
-import ModalSelector from "react-native-modal-selector";
-import {
-  obtenerUsuariosPorEmpresa,
-  actualizarPerfil,
-  eliminarUsuario,
-} from "../../services/usuarioService";
+import React, { useCallback, useMemo, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable, Alert, Platform } from "react-native";
+import { Redirect, useFocusEffect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { obtenerUsuariosPorEmpresa, actualizarPerfil, eliminarUsuario } from "../../services/usuarioService";
 import { useAuth } from "../../context/AuthContext";
-import { Redirect } from "expo-router";
+import { useThemeColor } from "@/components/Themed";
+import HeaderBand from "@/components/ui/HeaderBand";
+import SearchBar from "@/components/ui/SearchBar";
+import ChipGroup from "@/components/ui/ChipGroup";
+import Card from "@/components/ui/Card";
+import Badge from "@/components/ui/Badge";
+import EmptyState from "@/components/ui/EmptyState";
+import Button from "@/components/ui/Button";
 
 interface Usuario {
   id: number;
@@ -27,434 +21,280 @@ interface Usuario {
   telefono: string;
   email: string;
   usuario: string;
-  contrasenia: string;
   perfil_id: number;
 }
 
-const perfiles = [
-  { key: 3, label: "Mostrador" },
-  { key: 4, label: "Chofer" },
-];
+const MOSTRADOR = 3;
+const CHOFER = 4;
+const nombreRol = (id: number) => (id === MOSTRADOR ? "Mostrador" : id === CHOFER ? "Chofer" : "Otro");
+
+type Vista = "todos" | "mostrador" | "chofer";
 
 export default function UsuarioScreen() {
-  const { logout, userInfo } = useAuth();
+  const { userInfo } = useAuth();
 
-  if (
-    !userInfo ||
-    !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)
-  ) {
+  if (!userInfo || !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)) {
     return <Redirect href="/(tabs)" />;
   }
   return <UsuarioScreenContenido />;
 }
 
-function UsuarioScreenContenido() {
-  const { logout, userInfo } = useAuth();
+const avisar = (titulo: string, mensaje?: string) =>
+  Platform.OS === "web" ? window.alert(mensaje ? `${titulo}\n${mensaje}` : titulo) : Alert.alert(titulo, mensaje);
 
+function UsuarioScreenContenido() {
+  const { userInfo } = useAuth();
+  const esDueno = userInfo?.perfil === "usuarioEmpresa";
+
+  const background = useThemeColor({}, "background");
+  const headerText = useThemeColor({}, "headerText");
+  const text = useThemeColor({}, "text");
+  const textSecondary = useThemeColor({}, "textSecondary");
+  const textMuted = useThemeColor({}, "textMuted");
+  const primary = useThemeColor({}, "primary");
+  const border = useThemeColor({}, "borderSubtle");
+  const surfaceElevated = useThemeColor({}, "surfaceElevated");
+  const errorColor = useThemeColor({}, "error");
 
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
-  const [usuariosFiltrados, setUsuariosFiltrados] = useState<Usuario[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [seleccionado, setSeleccionado] = useState<number | null>(null);
-  const [filtro, setFiltro] = useState<number | null>(null);
+  const [refrescando, setRefrescando] = useState(false);
+  const [error, setError] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [vista, setVista] = useState<Vista>("todos");
+  const [abierto, setAbierto] = useState<number | null>(null);
+  const [cambiando, setCambiando] = useState<number | null>(null);
 
-  const ultimaSeleccionRef = useRef<{
-    usuarioId: number;
-    perfilId: number;
-  } | null>(null);
-
-  useEffect(() => {
-    obtenerUsuario();
-  }, []);
-
-  const obtenerUsuario = async () => {
+  const cargar = useCallback(async () => {
+    if (!userInfo?.empresa_id) {
+      setError("No se pudo obtener la empresa de tu usuario.");
+      setCargando(false);
+      return;
+    }
     try {
-      if (!userInfo?.empresa_id) return;
+      setError("");
       const data = await obtenerUsuariosPorEmpresa(userInfo.empresa_id);
-      
-      console.log('ver data', data)
-      let filtrados: Usuario[] = [];
-
-      if (userInfo.perfil === "usuarioEmpresa") {
-        filtrados = data.filter(
-          (u: any) => u.perfil_id === 3 || u.perfil_id === 4
-        );
-      } else if (userInfo.perfil === "usuarioMostrador") {
-        filtrados = data.filter((u: any) => u.perfil_id === 4);
-      }
-
-      setUsuarios(filtrados);
-      console.log('ver filtrados ', filtrados)
-      setUsuariosFiltrados(filtrados);
-    } catch (error) {
-      console.error("Error al obtener usuarios:", error);
+      // El dueño ve mostradores y choferes; el mostrador, solo choferes.
+      const visibles = (Array.isArray(data) ? data : []).filter((u: Usuario) =>
+        esDueno ? u.perfil_id === MOSTRADOR || u.perfil_id === CHOFER : u.perfil_id === CHOFER
+      );
+      setUsuarios(visibles);
+    } catch {
+      setError("No pudimos cargar los empleados. Revisá tu conexión.");
     } finally {
       setCargando(false);
+      setRefrescando(false);
     }
-  };
+  }, [userInfo?.empresa_id, esDueno]);
 
-  const toggleExpand = (id: number) => {
-    setSeleccionado(seleccionado === id ? null : id);
-  };
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [cargar])
+  );
 
-  const filtrarPorPerfil = (perfilId: number | null) => {
-    setFiltro(perfilId);
-    const base = usuarios.filter((u) => u.perfil_id === 3 || u.perfil_id === 4);
-    if (perfilId === null) {
-      setUsuariosFiltrados(base);
-    } else {
-      setUsuariosFiltrados(base.filter((u) => u.perfil_id === perfilId));
-    }
-    setSeleccionado(null);
-  };
+  const filtrados = useMemo(() => {
+    const texto = busqueda.trim().toLowerCase();
+    return usuarios.filter((u) => {
+      if (vista === "mostrador" && u.perfil_id !== MOSTRADOR) return false;
+      if (vista === "chofer" && u.perfil_id !== CHOFER) return false;
+      if (!texto) return true;
+      return [u.nombre, u.apellido, u.usuario, u.email, u.dni].some((c) => String(c ?? "").toLowerCase().includes(texto));
+    });
+  }, [usuarios, busqueda, vista]);
 
-  const obtenerNombrePerfil = (id: number): string => {
-    switch (id) {
-      case 3:
-        return "Mostrador";
-      case 4:
-        return "Chofer";
-      default:
-        return "Desconocido";
-    }
-  };
-
-  const cambiarPerfilUsuario = async (
-    usuarioId: number,
-    nuevoPerfilId: number
-  ) => {
+  const cambiarRol = async (u: Usuario, perfilId: number) => {
+    if (u.perfil_id === perfilId) return;
+    setCambiando(u.id);
     try {
-      await actualizarPerfil(usuarioId, nuevoPerfilId);
-      const nuevosUsuarios = usuarios.map((u) =>
-        u.id === usuarioId ? { ...u, perfil_id: nuevoPerfilId } : u
-      );
-      setUsuarios(nuevosUsuarios);
-      if (filtro === null) {
-        setUsuariosFiltrados(nuevosUsuarios);
-      } else {
-        setUsuariosFiltrados(
-          nuevosUsuarios.filter((u) => u.perfil_id === filtro)
-        );
-      }
-    } catch (error) {
-      console.error("Error al actualizar perfil:", error);
+      await actualizarPerfil(u.id, perfilId);
+      setUsuarios((prev) => prev.map((x) => (x.id === u.id ? { ...x, perfil_id: perfilId } : x)));
+    } catch (e: any) {
+      avisar("No se pudo cambiar el rol", e?.response?.data?.message || "Intentá de nuevo.");
+    } finally {
+      setCambiando(null);
     }
   };
-  const handleEliminarUsuario = (id: number) => {
+
+  const confirmarEliminar = (u: Usuario) => {
+    const mensaje = `${u.nombre} ${u.apellido} ya no va a poder ingresar.`;
     const eliminar = async () => {
       try {
-        await eliminarUsuario(id);
-        const nuevosUsuarios = usuarios.filter((u) => u.id !== id);
-        setUsuarios(nuevosUsuarios);
-        setUsuariosFiltrados(
-          nuevosUsuarios.filter(
-            (u) => filtro === null || u.perfil_id === filtro
-          )
-        );
-
-        if (Platform.OS === "web") {
-          alert("Usuario eliminado con éxito");
-        } else {
-          Alert.alert("Éxito", "Usuario eliminado con éxito");
-        }
-      } catch (error) {
-        if (Platform.OS === "web") {
-          alert("Error: No se pudo eliminar el usuario");
-        } else {
-          Alert.alert("Error", "No se pudo eliminar el usuario");
-        }
+        await eliminarUsuario(u.id);
+        setUsuarios((prev) => prev.filter((x) => x.id !== u.id));
+        avisar("Empleado eliminado");
+      } catch (e: any) {
+        avisar("No se pudo eliminar", e?.response?.data?.message || "Intentá de nuevo.");
       }
     };
-
     if (Platform.OS === "web") {
-      const confirmado = window.confirm(
-        "¿Estás seguro que deseas eliminar este usuario?"
-      );
-      if (confirmado) {
-        eliminar();
-      }
-    } else {
-      Alert.alert(
-        "Confirmar eliminación",
-        "¿Estás seguro que deseas eliminar este usuario?",
-        [
-          { text: "Cancelar", style: "cancel" },
-          { text: "Eliminar", style: "destructive", onPress: eliminar },
-        ]
-      );
+      if (window.confirm(`¿Eliminar a este empleado?\n${mensaje}`)) eliminar();
+      return;
     }
+    Alert.alert("¿Eliminar a este empleado?", mensaje, [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Eliminar", style: "destructive", onPress: eliminar },
+    ]);
   };
 
-  const renderItem = ({ item }: { item: Usuario }) => {
-    const estaExpandido = seleccionado === item.id;
+  const Dato = ({ icon, value }: { icon: any; value?: string }) =>
+    value ? (
+      <View style={styles.dato}>
+        <Ionicons name={icon} size={15} color={textMuted} />
+        <Text style={[styles.datoTexto, { color: text }]} selectable>
+          {value}
+        </Text>
+      </View>
+    ) : null;
 
+  const renderUsuario = (u: Usuario) => {
+    const abiertoEste = abierto === u.id;
+    const iniciales = `${(u.nombre || "?").charAt(0)}${(u.apellido || "").charAt(0)}`.toUpperCase();
     return (
-      <TouchableOpacity
-        onPress={() => toggleExpand(item.id)}
-        style={[
-          styles.usuarioCard,
-          estaExpandido && styles.usuarioCardExpandido,
-        ]}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.usuarioTitulo}>
-          Usuario: {item.usuario} - {item.id}{" "}
-        </Text>
-        <Text style={styles.usuarioInfo}>
-          Nombre: {item.nombre} {item.apellido}
-        </Text>
-        <Text style={styles.usuarioInfo}>
-          Perfil: {obtenerNombrePerfil(item.perfil_id)}
-        </Text>
+      <Card key={u.id} padded={false} style={styles.card}>
+        <Pressable
+          onPress={() => setAbierto(abiertoEste ? null : u.id)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: abiertoEste }}
+          style={({ pressed }) => [styles.cabecera, pressed && { backgroundColor: surfaceElevated }]}
+        >
+          <View style={[styles.avatar, { backgroundColor: `${primary}1A` }]}>
+            <Text style={[styles.iniciales, { color: primary }]}>{iniciales}</Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.nombre, { color: text }]} numberOfLines={1}>
+              {u.nombre} {u.apellido}
+            </Text>
+            <Text style={[styles.usuario, { color: textSecondary }]} numberOfLines={1}>
+              @{u.usuario}
+            </Text>
+          </View>
+          <Badge variant={u.perfil_id === CHOFER ? "warning" : "accent"} size="sm">
+            {nombreRol(u.perfil_id)}
+          </Badge>
+          <Ionicons name={abiertoEste ? "chevron-up" : "chevron-down"} size={18} color={textMuted} />
+        </Pressable>
 
-        {estaExpandido && (
-          <View style={styles.detalles}>
-            <Text style={styles.usuarioInfo}>DNI: {item.dni}</Text>
-            <Text style={styles.usuarioInfo}>Teléfono: {item.telefono}</Text>
-            <Text style={styles.usuarioInfo}>Email: {item.email}</Text>
+        {abiertoEste && (
+          <View style={[styles.detalle, { borderTopColor: border }]}>
+            <Dato icon="card-outline" value={u.dni ? `DNI ${u.dni}` : undefined} />
+            <Dato icon="call-outline" value={u.telefono} />
+            <Dato icon="mail-outline" value={u.email} />
 
-            {userInfo.perfil === "usuarioEmpresa" && (
+            {esDueno && (
               <>
-                <Text style={styles.cambiarPerfilTexto}>Cambiar perfil:</Text>
-
-                <View style={styles.buttonContainer}>
-                  <ModalSelector
-                    style={styles.editButton}
-                    selectStyle={{
-                      borderWidth: 0,
-                      backgroundColor: "transparent",
-                    }}
-                    data={perfiles}
-                    initValue={obtenerNombrePerfil(item.perfil_id)}
-                    initValueTextStyle={{
-                      color: "#fff",
-                      fontWeight: "bold",
-                      textAlign: "center",
-                    }}
-                    onChange={(option) => {
-                      const yaSeleccionado =
-                        ultimaSeleccionRef.current &&
-                        ultimaSeleccionRef.current.usuarioId === item.id &&
-                        ultimaSeleccionRef.current.perfilId === option.key;
-                      if (!yaSeleccionado) {
-                        ultimaSeleccionRef.current = {
-                          usuarioId: item.id,
-                          perfilId: option.key,
-                        };
-                        cambiarPerfilUsuario(item.id, option.key);
-                      }
-                    }}
-                  />
-
-                  <TouchableOpacity
-                    style={styles.botonEliminar}
-                    onPress={() => handleEliminarUsuario(item.id)}
-                  >
-                    <Text style={styles.botonTexto}>Eliminar Usuario</Text>
-                  </TouchableOpacity>
+                <Text style={[styles.seccion, { color: textSecondary }]}>Rol</Text>
+                <View style={[styles.segmento, { backgroundColor: surfaceElevated }]}>
+                  {[MOSTRADOR, CHOFER].map((rol) => {
+                    const activo = u.perfil_id === rol;
+                    return (
+                      <Pressable
+                        key={rol}
+                        onPress={() => cambiarRol(u, rol)}
+                        disabled={cambiando === u.id}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: activo }}
+                        style={[styles.segmentoBtn, activo && { backgroundColor: primary }]}
+                      >
+                        <Text style={[styles.segmentoTexto, { color: activo ? "#FFFFFF" : textSecondary }]}>
+                          {nombreRol(rol)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
+                <Pressable
+                  onPress={() => confirmarEliminar(u)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.eliminar, pressed && { opacity: 0.6 }]}
+                >
+                  <Ionicons name="trash-outline" size={17} color={errorColor} />
+                  <Text style={[styles.eliminarTexto, { color: errorColor }]}>Eliminar empleado</Text>
+                </Pressable>
               </>
             )}
           </View>
         )}
-      </TouchableOpacity>
+      </Card>
     );
   };
 
   return (
-    <View style={styles.contenedor}>
-      {userInfo.perfil === "usuarioEmpresa" && (
-        <View style={{ marginBottom: 15 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={styles.filtros}>
-              {[
-                { label: "Todos", id: null },
-                { label: "Mostrador", id: 3 },
-                { label: "Chofer", id: 4 },
-              ].map((item) => {
-                const activo = filtro === item.id;
-                return (
-                  <TouchableOpacity
-                    key={item.label}
-                    style={[
-                      styles.filtroBtn,
-                      activo && styles.filtroBtnActivo,
-                      { marginTop: 16 },
-                    ]}
-                    onPress={() => filtrarPorPerfil(item.id)}
-                  >
-                    <Text
-                      style={[
-                        styles.filtroTexto,
-                        activo && styles.filtroTextoActivo,
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </ScrollView>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: background }}
+      contentContainerStyle={{ paddingBottom: 32 }}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl
+          refreshing={refrescando}
+          onRefresh={() => {
+            setRefrescando(true);
+            cargar();
+          }}
+          colors={[primary]}
+          tintColor={headerText}
+        />
+      }
+    >
+      <HeaderBand>
+        <SearchBar value={busqueda} onChangeText={setBusqueda} placeholder="Buscar por nombre, usuario o DNI" onHeader />
+      </HeaderBand>
+
+      {esDueno && (
+        <View style={styles.filtros}>
+          <ChipGroup<Vista>
+            value={vista}
+            onChange={setVista}
+            options={[
+              { key: "todos", label: "Todos", count: usuarios.length },
+              { key: "mostrador", label: "Mostrador", count: usuarios.filter((u) => u.perfil_id === MOSTRADOR).length },
+              { key: "chofer", label: "Choferes", count: usuarios.filter((u) => u.perfil_id === CHOFER).length },
+            ]}
+          />
         </View>
       )}
 
-      {cargando ? (
-        <Text>Cargando...</Text>
-      ) : (
-        <FlatList
-          data={usuariosFiltrados}
-          keyExtractor={(item) => item.id.toString()}
-          renderItem={renderItem}
-        />
-      )}
-    </View>
+      <View style={styles.lista}>
+        {cargando ? (
+          <ActivityIndicator size="large" color={primary} style={{ marginTop: 32 }} />
+        ) : error ? (
+          <View style={styles.centro}>
+            <EmptyState icon="cloud-offline-outline" title="Algo salió mal" description={error} />
+            <Button variant="primary" size="md" onPress={() => { setCargando(true); cargar(); }}>
+              Reintentar
+            </Button>
+          </View>
+        ) : filtrados.length === 0 ? (
+          <EmptyState
+            icon="people-outline"
+            title={busqueda ? "Sin resultados" : "No hay empleados"}
+            description={busqueda ? "Probá con otra búsqueda." : "Los choferes y empleados de mostrador de tu empresa aparecen acá."}
+          />
+        ) : (
+          filtrados.map(renderUsuario)
+        )}
+      </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  contenedor: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: "#fff",
-  },
-  buttonContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 16,
-  },
-
-  editButton: {
-    backgroundColor: "#4c68d7",
-    paddingVertical: 3,
-    paddingHorizontal: 25,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  usuarioCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 5,
-    borderLeftWidth: 6,
-    borderLeftColor: "#4c68d7",
-    width: "99%",
-  },
-
-  usuarioCardExpandido: {
-    backgroundColor: "#e8f0fe",
-  },
-
-  usuarioTitulo: {
-    fontWeight: "bold",
-    fontSize: 16,
-    marginBottom: 5,
-  },
-
-  usuarioInfo: {
-    fontSize: 14,
-    color: "#333",
-    marginBottom: 4,
-  },
-
-  botonDetalle: {
-    backgroundColor: "#17a589",
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginTop: 10,
-    alignSelf: "flex-start",
-  },
-
-  textoBotonDetalle: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 14,
-  },
-
-  titulo: {
-    fontSize: 24,
-    fontWeight: "bold",
-    marginBottom: 10,
-    textAlign: "center",
-  },
-  filtros: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    top: -10,
-  },
-  filtroBtn: {
-    backgroundColor: "#4c68d7",
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-    marginLeft: 4,
-  },
-  filtroBtnActivo: {
-    backgroundColor: "#b2babb",
-  },
-  filtroTexto: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 16,
-    letterSpacing: 0.5,
-  },
-  filtroTextoActivo: {
-    color: "#fff",
-    fontWeight: "bold",
-  },
-  usuarioContainer: {
-    padding: 15,
-    marginBottom: 10,
-    backgroundColor: "#f2f2f2",
-    borderRadius: 8,
-  },
-  nombre: {
-    fontSize: 18,
-    fontWeight: "bold",
-    marginBottom: 4,
-  },
-  detalles: {
-    marginTop: 10,
-  },
-  cambiarPerfilTexto: {
-    marginTop: 10,
-    color: "black",
-    fontWeight: "bold",
-  },
-  botonEliminar: {
-    backgroundColor: "#F44336",
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  botonTexto: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 14,
-    letterSpacing: 0.5,
-  },
+  filtros: { paddingHorizontal: 16, paddingTop: 14 },
+  lista: { paddingHorizontal: 16, paddingTop: 14, gap: 10 },
+  card: { borderRadius: 16 },
+  cabecera: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  iniciales: { fontSize: 15, fontWeight: "900" },
+  nombre: { fontSize: 15, fontWeight: "800" },
+  usuario: { fontSize: 13, fontWeight: "500", marginTop: 2 },
+  detalle: { borderTopWidth: StyleSheet.hairlineWidth, padding: 14, gap: 4 },
+  dato: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 3 },
+  datoTexto: { fontSize: 14, fontWeight: "600", flex: 1 },
+  seccion: { fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.6, marginTop: 12, marginBottom: 6 },
+  segmento: { flexDirection: "row", borderRadius: 12, padding: 4, gap: 4 },
+  segmentoBtn: { flex: 1, borderRadius: 9, paddingVertical: 9, alignItems: "center" },
+  segmentoTexto: { fontSize: 14, fontWeight: "800" },
+  eliminar: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12, marginTop: 6 },
+  eliminarTexto: { fontSize: 14, fontWeight: "800" },
+  centro: { alignItems: "center", gap: 12, paddingBottom: 24 },
 });

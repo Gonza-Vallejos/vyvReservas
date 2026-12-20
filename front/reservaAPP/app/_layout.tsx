@@ -9,7 +9,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { AuthProvider } from "../context/AuthContext";
-import BackButton from "@/components/BackButton";
+import AppHeader from "@/components/AppHeader";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -99,57 +99,21 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <SafeAreaView
-        style={[styles.safeArea, { backgroundColor: theme.background }]}
+        style={[styles.safeArea, { backgroundColor: esPrincipal ? theme.background : theme.header }]}
         edges={["top", "left", "right"]}
       >
         <StatusBar
-          style={isDark ? "light" : "dark"}
+          style={isDark || !esPrincipal ? "light" : "dark"}
           backgroundColor="transparent"
         />
 
         <View style={[styles.background, { backgroundColor: theme.background }]}>
           {!esPrincipal && (
-            <>
-              <LinearGradient
-                colors={["#1e3a8a", "#2563eb"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.header}
-              >
-                <View style={styles.side} />
-                <View style={styles.center}>
-                  <Animated.Text
-                    style={[styles.title, { opacity: fadeAnim }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    allowFontScaling
-                  >
-                    {tituloHeader}
-                  </Animated.Text>
-                </View>
-                <View style={styles.side}>
-                  <Pressable
-                    onPress={() => router.push("/perfil")}
-                    style={styles.profileBtn}
-                    accessibilityLabel="Ir a mi perfil"
-                    accessibilityRole="button"
-                    hitSlop={8}
-                  >
-                    <Ionicons
-                      name="person-circle-outline"
-                      size={28}
-                      color="#fff"
-                    />
-                  </Pressable>
-                </View>
-              </LinearGradient>
-
-              {esPantallaSecundaria && (
-                <View style={styles.backFloating}>
-                  <BackButton />
-                </View>
-              )}
-            </>
+            <AppHeader
+              title={tituloHeader}
+              showBack={esPantallaSecundaria}
+              saludo={pathname === "/"}
+            />
           )}
           <View style={styles.content}>
             <Slot />
