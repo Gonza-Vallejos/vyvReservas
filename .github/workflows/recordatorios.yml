@@ -1,0 +1,44 @@
+# Recordatorios push ("Mañana viajás", "Recordá abonar tu pasaje").
+#
+# Cada hora llama a POST /internal/recordatorios del backend. El backend decide qué mandar,
+# solo envía de 9 a 21 h de Argentina y nunca repite un aviso.
+#
+# Configuración (GitHub → Settings → Secrets and variables → Actions):
+#   - Secret   CRON_SECRET: el mismo valor que la variable CRON_SECRET de Render.
+#   - Variable API_URL (opcional): URL del backend. Por defecto, la de producción.
+#
+# GitHub puede demorar unos minutos las tareas programadas; no es un problema acá.
+name: Recordatorios
+
+on:
+  schedule:
+    # 12:07 a 00:07 UTC = 9:07 a 21:07 en Argentina (UTC-3).
+    - cron: "7 0,12-23 * * *"
+  workflow_dispatch: {} # botón "Run workflow" para probar a mano
+
+permissions: {}
+
+concurrency:
+  group: recordatorios
+  cancel-in-progress: false
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Llamar al backend
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          API_URL: ${{ vars.API_URL || 'https://vyvreservas-api.onrender.com' }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Falta el secret CRON_SECRET"
+            exit 1
+          fi
+          # Render (plan gratis) puede tardar ~1 minuto en despertar: reintentos con espera.
+          curl --fail-with-body --silent --show-error \
+            --retry 3 --retry-delay 20 --retry-all-errors --max-time 120 \
+            -X POST "$API_URL/internal/recordatorios" \
+            -H "Authorization: Bearer $CRON_SECRET"
+          echo

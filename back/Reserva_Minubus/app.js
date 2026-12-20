@@ -162,6 +162,19 @@ const pagoController = require('./controllers/pagoController');
 app.post('/api/pagos/webhook', paymentLimiter, pagoController.webhook);
 app.get('/api/pagos/ipn', paymentLimiter, pagoController.webhook);
 
+// Tareas programadas (cron externo, cada hora): recordatorios de viaje y de pago.
+// Protegido con CRON_SECRET; no forma parte de la API pública.
+const { requireCronSecret } = require('./middlewares/cronAuth');
+const { cronLimiter } = require('./middlewares/rateLimiters');
+app.post('/internal/recordatorios', cronLimiter, requireCronSecret, async (req, res) => {
+  try {
+    const recordatorioService = require('./services/recordatorioService');
+    res.json({ success: true, data: await recordatorioService.ejecutar() });
+  } catch (error) {
+    sendError(res, 'Error al enviar los recordatorios', 500, error);
+  }
+});
+
 // 404 Handler
 app.use((req, res) => {
   appLogger.warn('route_not_found', {

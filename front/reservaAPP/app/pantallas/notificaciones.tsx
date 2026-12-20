@@ -16,6 +16,8 @@ import {
 
 const ICONOS: Record<string, keyof typeof Ionicons.glyphMap> = {
   reserva_creada: "ticket-outline",
+  viaje_manana: "bus-outline",
+  pago_pendiente: "card-outline",
 };
 
 /** "Hace 5 min", "Ayer 14:30", "12/12 09:15". */

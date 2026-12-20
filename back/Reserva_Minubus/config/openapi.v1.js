@@ -124,7 +124,7 @@ const E = [
   ["get", "/geo/localidad", "Centro de una localidad (para abrir el mapa ahí)", ["admin", "cliente", "empresa", "mostrador", "chofer"], { tag: "Ubicaciones", query: ["nombre"] }],
 
   // Notificaciones (siempre las del usuario de la sesión)
-  ["get", "/notificaciones", "Mis notificaciones, las más nuevas primero", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", list: true, desc: "Cada una: `{ id, tipo, titulo, mensaje, reservaId, datos, leida, createdAt }`. Tipos: `reserva_creada`." }],
+  ["get", "/notificaciones", "Mis notificaciones, las más nuevas primero", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", list: true, desc: "Cada una: `{ id, tipo, titulo, mensaje, reservaId, datos, leida, createdAt }`. Tipos: `reserva_creada`, `viaje_manana`, `pago_pendiente`." }],
   ["patch", "/notificaciones", "Marcar todas como leídas (o no leídas)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "MarcarLeida" }],
   ["get", "/notificaciones/no-leidas", "Cantidad de notificaciones sin leer", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", desc: "Devuelve `{ cantidad }`." }],
   ["patch", "/notificaciones/{id}", "Marcar una notificación como leída (o no leída)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", params: [idParam()], body: "MarcarLeida", desc: "404 si no existe o es de otro usuario." }],

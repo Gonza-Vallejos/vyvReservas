@@ -34,4 +34,7 @@ const geoLimiter = make(60 * 1000, 60, "Demasiadas búsquedas de direcciones, es
 // Registro de teléfonos para push: se hace al iniciar sesión, pocas veces por usuario.
 const pushLimiter = make(15 * 60 * 1000, 30, "Demasiados registros de dispositivo, intentá más tarde", "RATE_LIMITED");
 
-module.exports = { generalLimiter, authLimiter, emailLimiter, paymentLimiter, geoLimiter, pushLimiter };
+// Cron de recordatorios: corre una vez por hora; el margen cubre reintentos.
+const cronLimiter = make(60 * 60 * 1000, 20, "Demasiadas ejecuciones", "RATE_LIMITED");
+
+module.exports = { generalLimiter, authLimiter, emailLimiter, paymentLimiter, geoLimiter, pushLimiter, cronLimiter };
