@@ -1,5 +1,5 @@
 const { MercadoPagoConfig, Preference } = require("mercadopago");
-const { Reserva, Pasajeros, Viajes, Pago, WebhookEvent, MedioTransporte, Empresa, Usuario } = require("../models");
+const { Reserva, Pasajeros, Viajes, Pago, Ventas, WebhookEvent, MedioTransporte, Empresa, Usuario } = require("../models");
 const { NotFoundError, ConflictError, ExternalServiceError, AppError } = require("../utils/AppError");
 const emailService = require("./emailService");
 const crypto = require("crypto");
@@ -174,6 +174,9 @@ class PagoService {
       attributes: ["id"],
     });
     if (pagoAprobado) throw new ConflictError('La reserva ya tiene un pago aprobado', 'PAGO_YA_APROBADO');
+    // Si ya se cobró en mostrador no se puede volver a pagar online.
+    const ventaPrevia = await Ventas.findOne({ where: { reserva_id: reservaId }, attributes: ["id"] });
+    if (ventaPrevia) throw new ConflictError('La reserva ya fue pagada en mostrador', 'VENTA_YA_REGISTRADA');
     if (!reserva.Viaje) throw new NotFoundError('Viaje asociado a la reserva');
 
     const pasajeros = reserva.Pasajeros || [];

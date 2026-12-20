@@ -1,5 +1,5 @@
 const { findMaybePaginated, mapResult } = require("../utils/pagination");
-const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Ventas, Usuario, Empresa, sequelize } = require("../models");
+const { Reserva, Pasajeros, Viajes, MedioTransporte, Pago, Ventas, DetalleVenta, Usuario, Empresa, sequelize } = require("../models");
 const { Op } = require("sequelize");
 const { NoAvailabilityError, ValidationError, NotFoundError, SeatAlreadyTakenError } = require("../utils/AppError");
 const emailService = require("./emailService");
@@ -98,7 +98,9 @@ class ReservaService {
           model: Pago,
           where: { eliminado: "no" },
           required: false,
-        }
+        },
+        // Cobro en mostrador: también deja la reserva pagada.
+        { model: Ventas, required: false, attributes: ["id"] },
       ]
     }, pagination);
     const reservas = Array.isArray(result) ? result : result.rows;
@@ -114,6 +116,9 @@ class ReservaService {
     return mapResult(result, (reserva) => {
       const viajeInfo = viajes.find((v) => v.id === reserva.viajes_id);
       const ultimoPago = this.getUltimoPago(reserva.Pagos);
+      const pagoOnline = (reserva.Pagos || []).some((p) => p.estado === "aprobado");
+      const pagoMostrador = (reserva.Ventas || []).length > 0;
+      const pagada = pagoOnline || pagoMostrador;
       return {
         id: reserva.id,
         fechaReserva: reserva.fechaReserva,
@@ -125,10 +130,82 @@ class ReservaService {
         pasajeros: reserva.Pasajeros || [],
         Pagos: reserva.Pagos || [],
         pagos: reserva.Pagos || [],
-        estadoPago: ultimoPago?.estado || "pendiente",
-        estado: ultimoPago?.estado === "aprobado" ? "Pagada" : "Pendiente de pago"
+        estadoPago: pagada ? "aprobado" : ultimoPago?.estado || "pendiente",
+        estado: pagada ? "Pagada" : "Pendiente de pago",
+        medioPago: pagoOnline ? "online" : pagoMostrador ? "mostrador" : null,
       };
     });
+  }
+
+  /**
+   * Comprobante de una reserva pagada, online (Mercado Pago) o en mostrador.
+   * null si la reserva no existe o todavía no está pagada.
+   */
+  async getComprobante(reservaId) {
+    const reserva = await Reserva.findOne({
+      where: { id: reservaId, eliminado: "no" },
+      include: [
+        { model: Pasajeros, required: false, where: { eliminado: "no" } },
+        { model: Pago, required: false, where: { estado: "aprobado", eliminado: "no" } },
+        { model: Ventas, required: false, include: [{ model: DetalleVenta, required: false }] },
+        { model: Usuario, attributes: ["nombre", "apellido", "email"] },
+        {
+          model: Viajes,
+          attributes: ["origenLocalidad", "destinoLocalidad", "fechaViaje", "horarioSalida", "precio"],
+          include: [
+            {
+              model: MedioTransporte,
+              attributes: ["id"],
+              include: [{ model: Empresa, attributes: ["nombre", "cuit", "direccion", "telefono", "email"] }],
+            },
+          ],
+        },
+      ],
+    });
+    if (!reserva) return null;
+
+    const pago = this.getUltimoPago(reserva.Pagos);
+    const venta = (reserva.Ventas || [])[0];
+    if (!pago && !venta) return null;
+
+    const detalle = venta?.DetalleVenta?.[0];
+    const viaje = reserva.Viaje || {};
+    const empresa = viaje.MedioTransporte?.Empresa;
+    const cliente = reserva.Usuario;
+    const pasajeros = (reserva.Pasajeros || []).map((p) => ({
+      nombre: p.nombre,
+      apellido: p.apellido,
+      dni: p.dni,
+      numeroAsiento: p.numeroAsiento,
+      ubicacionOrigen: p.ubicacionOrigen,
+      ubicacionDestino: p.ubicacionDestino,
+    }));
+    const precio = Number(viaje.precio) || 0;
+    const total = detalle ? Number(detalle.precioFinal) : Number(pago.monto);
+    const subTotal = detalle ? Number(detalle.subTotal) : total;
+
+    return {
+      reservaId: reserva.id,
+      medioPago: pago ? "online" : "mostrador",
+      formaPago: pago ? "Mercado Pago" : detalle?.formaPago || "Mostrador",
+      fechaPago: pago ? pago.fechaActualizacion || pago.fechaCreacion : venta.fecha,
+      operacion: pago?.mp_payment_id || null,
+      precio,
+      subTotal,
+      descuento: detalle ? Number(detalle.descuento) || 0 : 0,
+      total,
+      viaje: {
+        origenLocalidad: viaje.origenLocalidad,
+        destinoLocalidad: viaje.destinoLocalidad,
+        fechaViaje: viaje.fechaViaje,
+        horarioSalida: viaje.horarioSalida,
+      },
+      empresa: empresa
+        ? { nombre: empresa.nombre, cuit: empresa.cuit, direccion: empresa.direccion, telefono: empresa.telefono, email: empresa.email }
+        : null,
+      cliente: cliente ? { nombre: [cliente.nombre, cliente.apellido].filter(Boolean).join(" "), email: cliente.email } : null,
+      pasajeros,
+    };
   }
 
   getUltimoPago(pagos) {

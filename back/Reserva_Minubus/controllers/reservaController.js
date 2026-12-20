@@ -31,6 +31,17 @@ exports.obtenerReservaPorId = async (req, res) => {
   }
 };
 
+/** GET /api/v1/reservas/:id/comprobante — comprobante de una reserva pagada (online o en mostrador). */
+exports.obtenerComprobante = async (req, res) => {
+  try {
+    const comprobante = await reservaService.getComprobante(req.params.id);
+    if (!comprobante) return sendError(res, "La reserva todavía no está pagada", 404, { code: "RESERVA_NO_PAGADA" });
+    sendSuccess(res, comprobante);
+  } catch (error) {
+    sendError(res, "Error al obtener el comprobante", 500, error);
+  }
+};
+
 exports.crearReserva = async (req, res) => {
   appLogger.info("reservation_create_started", {
     requestId: req.requestId,

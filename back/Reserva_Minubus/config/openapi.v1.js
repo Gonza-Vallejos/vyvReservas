@@ -96,6 +96,7 @@ const E = [
   ["post", "/reservas/{reservaId}/pagos", "Iniciar pago en Mercado Pago (409 si ya está pagada)", ["admin", "mostrador", "cliente"], { tag: "Pagos", params: [idParam("reservaId")], created: true }],
   ["get", "/reservas/{reservaId}/estado-pago", "Estado del pago", ["admin", "empresa", "mostrador", "cliente"], { tag: "Pagos", params: [idParam("reservaId")] }],
   ["get", "/reservas/{id}/venta", "Venta (comprobante) de la reserva", ["admin", "mostrador", "cliente"], { tag: "Ventas", params: [idParam()] }],
+  ["get", "/reservas/{id}/comprobante", "Comprobante de pago de la reserva (online o en mostrador)", ["admin", "mostrador", "cliente"], { tag: "Ventas", params: [idParam()], desc: "Datos para el comprobante: empresa, cliente, viaje, pasajeros, forma de pago y montos. `medioPago`: online o mostrador. 404 `RESERVA_NO_PAGADA` si la reserva todavía no está pagada." }],
 
   // Ventas (registro manual en mostrador)
   ["get", "/ventas", "Listar ventas", ["admin"], { tag: "Ventas", list: true }],
