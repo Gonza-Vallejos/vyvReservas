@@ -253,6 +253,10 @@ function MisReservasScreenContenido() {
     });
   };
 
+  const handleReceipt = (reserva: Reservation) => {
+    router.push({ pathname: "/pantallas/comprobante", params: { reservaId: String(reserva.id) } });
+  };
+
   const handleCancel = (reserva: Reservation) => {
     const trip = getTrip(reserva);
     const departure = parseDeparture(trip);
@@ -345,6 +349,7 @@ function MisReservasScreenContenido() {
             reserva={reserva}
             onPay={handlePayment}
             onView={handleView}
+            onReceipt={handleReceipt}
             onCancel={handleCancel}
             canCancel={canCancel(reserva)}
             cancellingId={cancellingId}
@@ -407,6 +412,7 @@ function ReservationCard({
   reserva,
   onPay,
   onView,
+  onReceipt,
   onCancel,
   canCancel,
   cancellingId,
@@ -415,6 +421,7 @@ function ReservationCard({
   reserva: Reservation;
   onPay: (reserva: Reservation) => void;
   onView: (reserva: Reservation) => void;
+  onReceipt: (reserva: Reservation) => void;
   onCancel: (reserva: Reservation) => void;
   canCancel: boolean;
   cancellingId: number | null;
@@ -560,11 +567,11 @@ function ReservationCard({
             <Button
               variant="secondary"
               size="sm"
-              onPress={() => onView(reserva)}
-              icon="download-outline"
+              onPress={() => onReceipt(reserva)}
+              icon="receipt-outline"
               iconPosition="left"
             >
-              Boleto
+              Comprobante
             </Button>
           )}
 

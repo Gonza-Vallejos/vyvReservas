@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
@@ -8,7 +8,7 @@ import {
   ScrollView,
   Linking,
 } from "react-native";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { obtenerReservas } from "../../services/reservaService";
@@ -116,7 +116,8 @@ function PassengerConfirmation({
   const surfaceElevated = useThemeColor({}, "surfaceElevated");
   const background = useThemeColor({}, "background");
 
-  useEffect(() => {
+  // Se recarga al volver (por ejemplo, después de editar un pasajero).
+  useFocusEffect(useCallback(() => {
     if (isLoading) return;
     if (!reservaId) {
       setLoading(false);
@@ -151,7 +152,7 @@ function PassengerConfirmation({
     return () => {
       cancelled = true;
     };
-  }, [reservaId, isLoading, userInfo?.id]);
+  }, [reservaId, isLoading, userInfo?.id]));
 
   const handlePayment = async () => {
     if (!reservaId) return;
@@ -210,6 +211,11 @@ function PassengerConfirmation({
     reservation.estado === "Pagado" ||
     reservation.estado === "Pagada";
   const isPending = !isPaid;
+  // El cliente puede corregir los datos de los pasajeros mientras no pagó y el viaje no salió.
+  const salida = trip.fechaViaje
+    ? new Date(`${String(trip.fechaViaje).slice(0, 10)}T${trip.horarioSalida || "00:00"}`)
+    : null;
+  const puedeEditar = isPending && !!salida && salida.getTime() > Date.now();
   const code = reservation.codigoReserva || reservation.id;
   const total =
     reservation.total || trip.precio * (passengers.length || 1) || 0;
@@ -331,13 +337,28 @@ function PassengerConfirmation({
                 },
               ]}
             >
-              <View>
-                <Text style={[passengerStyles.passengerName, { color: text }]} allowFontScaling>
-                  {p.nombre} {p.apellido}
-                </Text>
-                <Text style={[passengerStyles.passengerMeta, { color: textSecondary }]} allowFontScaling>
-                  DNI {p.dni}
-                </Text>
+              <View style={passengerStyles.passengerHeader}>
+                <View style={passengerStyles.passengerInfo}>
+                  <Text style={[passengerStyles.passengerName, { color: text }]} allowFontScaling>
+                    {p.nombre} {p.apellido}
+                  </Text>
+                  <Text style={[passengerStyles.passengerMeta, { color: textSecondary }]} allowFontScaling>
+                    DNI {p.dni}
+                  </Text>
+                </View>
+                {puedeEditar && !!p.id && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon="create-outline"
+                    iconPosition="left"
+                    onPress={() =>
+                      router.push({ pathname: "/pantallas/modificarPasajero", params: { id: String(p.id) } })
+                    }
+                  >
+                    Editar
+                  </Button>
+                )}
               </View>
               <Text style={[passengerStyles.passengerStops, { color: textMuted }]} allowFontScaling>
                 {p.ubicacionOrigen || trip.origenLocalidad} →{" "}
@@ -403,15 +424,28 @@ function PassengerConfirmation({
               </View>
             </View>
           ) : (
-            <Button
-              variant="primary"
-              size="lg"
-              onPress={() => router.push("/(tabs)/reserva")}
-              icon="ticket-outline"
-              iconPosition="left"
-            >
-              Ver mis reservas
-            </Button>
+            <View style={passengerStyles.paymentActions}>
+              <Button
+                variant="primary"
+                size="lg"
+                onPress={() =>
+                  router.push({ pathname: "/pantallas/comprobante", params: { reservaId: String(reservation.id) } })
+                }
+                icon="receipt-outline"
+                iconPosition="left"
+              >
+                Ver comprobante
+              </Button>
+              <Button
+                variant="ghost"
+                size="lg"
+                onPress={() => router.push("/(tabs)/reserva")}
+                icon="ticket-outline"
+                iconPosition="left"
+              >
+                Ver mis reservas
+              </Button>
+            </View>
           )}
         </Card>
       </ScrollView>
@@ -526,6 +560,15 @@ const passengerStyles = StyleSheet.create({
     fontWeight: "600",
   },
   passengerItem: {},
+  passengerHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  passengerInfo: {
+    flex: 1,
+  },
   passengerName: {
     fontSize: 16,
     fontWeight: "800",

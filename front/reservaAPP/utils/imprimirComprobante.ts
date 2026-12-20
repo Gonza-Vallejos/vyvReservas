@@ -1,199 +1,112 @@
-export const generarHTMLComprobante = (data: any) => {
-   const formatDate = (fechaISO: string) => {
-  const [year, month, day] = fechaISO.split('T')[0].split('-').map(Number);
-  return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+import type { Comprobante } from "@/services/ventaService";
+import { formatPrecio } from "./fechas";
+
+/** Escapa texto para meterlo en HTML (nombres y direcciones los escribe el usuario). */
+const esc = (v: unknown) =>
+  String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+/** "24/12/2026" a partir de "2026-12-24" o de una fecha ISO. */
+export const fechaCorta = (valor?: string | null) => {
+  const iso = String(valor ?? "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const [y, m, d] = iso.split("-");
+    return `${d}/${m}/${y}`;
+  }
+  const f = new Date(iso);
+  if (isNaN(f.getTime())) return "-";
+  return `${String(f.getDate()).padStart(2, "0")}/${String(f.getMonth() + 1).padStart(2, "0")}/${f.getFullYear()}`;
 };
 
-  
+export const horaCorta = (valor?: string | null) => String(valor ?? "").slice(0, 5) || "--:--";
 
-  const formatTime = (timeString: string) => {
-    const [hours, minutes] = timeString.split(':');
-    return `${hours}:${minutes}`;
-  };
-  return `
-  <html>
-    <head>
-      <style>
-        body {
-          font-family: 'Arial', sans-serif;
-          margin: 0;
-          padding: 0;
-          background-color: #f4f6f9;
-        }
-
-        .container {
-          width: 800px;
-          margin: auto;
-          background-color: #fff;
-          padding: 40px;
-          box-shadow: 0 0 10px rgba(0,0,0,0.1);
-        }
-
-        .header {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          border-bottom: 2px solid #2c3e50;
-          padding-bottom: 20px;
-        }
-
-        .empresa {
-          font-size: 18px;
-          color: #2c3e50;
-        }
-
-        .factura {
-          text-align: right;
-          font-size: 16px;
-          color: #2c3e50;
-        }
-
-        .section-title {
-          margin-top: 30px;
-          font-size: 18px;
-          color: #2c3e50;
-          border-bottom: 1px solid #ccc;
-          padding-bottom: 6px;
-        }
-
-        .info-table {
-          width: 100%;
-          margin-top: 10px;
-          border-collapse: collapse;
-        }
-
-        .info-table td {
-          padding: 6px 0;
-          font-size: 14px;
-          color: #555;
-        }
-
-        table {
-          width: 100%;
-          border-collapse: collapse;
-          margin-top: 10px;
-          table-layout: fixed; 
-        }
-
-        th {
-          background-color: #2c3e50;
-          color: white;
-          padding: 8px;
-          font-size: 14px;
-          text-align: left;
-        }
-
-        td {
-          border-bottom: 1px solid #ccc;
-          padding: 8px;
-          font-size: 14px;
-          color: #333;
-          text-align: left; 
-        }
-
-        .conceptos th:nth-child(1),
-        .conceptos td:nth-child(1) {
-          width: 35%;
-        }
-
-        .conceptos th:nth-child(2),
-        .conceptos td:nth-child(2) {
-          width: 20%;
-        }
-
-        .conceptos th:nth-child(3),
-        .conceptos td:nth-child(3) {
-          width: 20%;
-        }
-
-        .conceptos th:nth-child(4),
-        .conceptos td:nth-child(4) {
-          width: 25%;
-          text-align: right; 
-        }
-
-        .totales {
-          margin-top: 20px;
-          text-align: right;
-        }
-
-        .totales p {
-          font-size: 16px;
-          margin: 4px 0;
-        }
-
-        .footer {
-          margin-top: 30px;
-          text-align: center;
-          font-style: italic;
-          color: #999;
-          font-size: 13px;
-        }
-      </style>
-    </head>
-
-    <body>
-      <div class="container">
-        <div class="header">
-          <div class="empresa">
-          <strong>${data.empresa.nombre ?? 'Empresa'}</strong><br />
-          Dirección: ${data.empresa.direccion ?? '-'}<br />
-          Tel: ${data.empresa.telefono ?? '-'}<br />
-          Email: ${data.empresa.email ?? '-'}
-        </div>
-
-          <div class="factura">
-            <strong>Factura  Nº 0001-${data.ventasId}</strong><br />
-            Fecha: ${formatDate(data.fecha)}<br />
-            Forma de Pago: ${data.formaPago ?? 'N/A'}
-          </div>
-        </div>
-
-        <div class="section-title">INFORMACIÓN DEL CLIENTE</div>
-        <table class="info-table">
-          <tr><td>Nombre:</td><td>${data.usuario.nombre} ${data.usuario.apellido}</td></tr>
-          <tr><td>Email:</td><td>${data.usuario.email ?? '-'}</td></tr>
-          <tr><td>Reserva N°:</td><td>${data.reservaId}</td></tr>
-        </table>
-
-        <div class="section-title">DETALLES DEL VIAJE</div>
-        <table class="info-table">
-          <tr><td>Origen:</td><td>${data.origenLocalidad}</td></tr>
-          <tr><td>Destino:</td><td>${data.destinoLocalidad}</td></tr>
-          <tr><td>Fecha:</td><td>${formatDate(data.fechaViaje)}</td></tr>
-          <tr><td>Hora de salida:</td><td>${formatTime(data.horarioSalida)}</td></tr>
-        </table>
-
-        <div class="section-title">CONCEPTOS</div>
-       <table class="conceptos">
+/** HTML del comprobante de pago, para imprimir o guardar como PDF. */
+export const generarHTMLComprobante = (c: Comprobante) => {
+  const e = c.empresa;
+  const filas = c.pasajeros
+    .map(
+      (p) => `
         <tr>
-          <th>Pasajero/s</th>
-          <th>Ubi. Origen</th>
-          <th>Ubi. Destino</th>
-          <th>Precio</th>
-        </tr>
-        ${data.pasajeros.map((p: any) => `
-          <tr>
-            <td>${p.nombre} ${p.apellido}</td>
-            <td>${p.ubicacionOrigen}</td>
-            <td>${p.ubicacionDestino}</td>
-            <td>$${data.precio.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-          </tr>
-        `).join('')}
-      </table>
+          <td>${esc(p.nombre)} ${esc(p.apellido)}<br /><span class="sub">DNI ${esc(p.dni)}${p.numeroAsiento ? ` · Asiento ${esc(p.numeroAsiento)}` : ""}</span></td>
+          <td>${esc(p.ubicacionOrigen) || "-"}</td>
+          <td>${esc(p.ubicacionDestino) || "-"}</td>
+          <td class="der">${formatPrecio(c.precio)}</td>
+        </tr>`
+    )
+    .join("");
 
-
-        <div class="totales">
-          <p>Subtotal: $${data.subTotal?.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-          <p>Descuento: ${data.descuento}%</p>
-          <p><strong>Total: $${data.precioFinal?.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></p>
-        </div>
-
-        <div class="footer">
-          Comprobante generado automáticamente. Gracias por su compra.
-        </div>
+  return `<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      body { font-family: Arial, sans-serif; color: #1f2937; margin: 0; padding: 24px; }
+      .cabecera { display: flex; justify-content: space-between; gap: 16px; border-bottom: 2px solid #1f2937; padding-bottom: 16px; }
+      .empresa strong { font-size: 18px; }
+      .sub { color: #6b7280; font-size: 12px; }
+      .der { text-align: right; }
+      h2 { font-size: 15px; margin: 24px 0 8px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      th { background: #1f2937; color: #fff; text-align: left; padding: 8px; }
+      td { padding: 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+      .datos td { border: none; padding: 3px 0; }
+      .datos td:first-child { color: #6b7280; width: 140px; }
+      .totales { margin-top: 16px; text-align: right; font-size: 14px; }
+      .totales p { margin: 4px 0; }
+      .total { font-size: 18px; font-weight: bold; }
+      .pie { margin-top: 32px; text-align: center; color: #9ca3af; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <div class="cabecera">
+      <div class="empresa">
+        <strong>${esc(e?.nombre) || "Empresa"}</strong><br />
+        ${e?.cuit ? `<span class="sub">CUIT ${esc(e.cuit)}</span><br />` : ""}
+        ${e?.direccion ? `<span class="sub">${esc(e.direccion)}</span><br />` : ""}
+        ${e?.telefono ? `<span class="sub">Tel. ${esc(e.telefono)}</span><br />` : ""}
+        ${e?.email ? `<span class="sub">${esc(e.email)}</span>` : ""}
       </div>
-    </body>
-  </html>
-  `;
+      <div class="der">
+        <strong>Comprobante de pago</strong><br />
+        <span class="sub">Reserva N° ${esc(c.reservaId)}</span><br />
+        <span class="sub">Fecha de pago: ${fechaCorta(c.fechaPago)}</span><br />
+        <span class="sub">Forma de pago: ${esc(c.formaPago)}</span>
+        ${c.operacion ? `<br /><span class="sub">Operación N° ${esc(c.operacion)}</span>` : ""}
+      </div>
+    </div>
+
+    <h2>Cliente</h2>
+    <table class="datos">
+      <tr><td>Nombre</td><td>${esc(c.cliente?.nombre) || "-"}</td></tr>
+      <tr><td>Email</td><td>${esc(c.cliente?.email) || "-"}</td></tr>
+    </table>
+
+    <h2>Viaje</h2>
+    <table class="datos">
+      <tr><td>Origen</td><td>${esc(c.viaje.origenLocalidad)}</td></tr>
+      <tr><td>Destino</td><td>${esc(c.viaje.destinoLocalidad)}</td></tr>
+      <tr><td>Fecha</td><td>${fechaCorta(c.viaje.fechaViaje)}</td></tr>
+      <tr><td>Salida</td><td>${horaCorta(c.viaje.horarioSalida)} hs</td></tr>
+    </table>
+
+    <h2>Pasajes</h2>
+    <table>
+      <tr><th>Pasajero</th><th>Sube en</th><th>Baja en</th><th class="der">Precio</th></tr>
+      ${filas}
+    </table>
+
+    <div class="totales">
+      <p>Subtotal: ${formatPrecio(c.subTotal)}</p>
+      ${c.descuento ? `<p>Descuento: -${formatPrecio(c.descuento)}</p>` : ""}
+      <p class="total">Total pagado: ${formatPrecio(c.total)}</p>
+    </div>
+
+    <div class="pie">Comprobante de pago generado automáticamente. No válido como factura.</div>
+  </body>
+</html>`;
 };
