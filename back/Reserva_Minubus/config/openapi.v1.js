@@ -128,8 +128,9 @@ const E = [
   ["patch", "/notificaciones", "Marcar todas como leídas (o no leídas)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "MarcarLeida" }],
   ["get", "/notificaciones/no-leidas", "Cantidad de notificaciones sin leer", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", desc: "Devuelve `{ cantidad }`." }],
   ["patch", "/notificaciones/{id}", "Marcar una notificación como leída (o no leída)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", params: [idParam()], body: "MarcarLeida", desc: "404 si no existe o es de otro usuario." }],
-  ["post", "/notificaciones/dispositivos", "Registrar este teléfono para recibir notificaciones push", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "DispositivoPush", created: true, desc: "Llamar después de iniciar sesión, con el token de Expo. Si el token era de otra cuenta, pasa a la de la sesión. Máximo 10 teléfonos por cuenta (se quitan los que hace más tiempo no se usan)." }],
-  ["delete", "/notificaciones/dispositivos", "Dejar de recibir push en este teléfono", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "TokenPush", desc: "Llamar al cerrar sesión, antes de borrar el token de la sesión." }],
+  ["get", "/notificaciones/clave-web", "Clave pública VAPID para suscribir el navegador (Web Push)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", desc: "Devuelve `{ clavePublica }`. 503 si las notificaciones web no están configuradas en el servidor." }],
+  ["post", "/notificaciones/dispositivos", "Registrar este teléfono o navegador para recibir notificaciones push", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "DispositivoPush", created: true, desc: "Teléfono: `{ token, plataforma: android|ios }` (token de Expo). Navegador: `{ plataforma: \"web\", suscripcion }` (la de `PushManager.subscribe`; solo servicios de push de Google, Mozilla, Apple y Microsoft). Si el token era de otra cuenta, pasa a la de la sesión. Máximo 10 teléfonos por cuenta (se quitan los que hace más tiempo no se usan)." }],
+  ["delete", "/notificaciones/dispositivos", "Dejar de recibir push en este teléfono", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Notificaciones", body: "TokenPush", desc: "Llamar al cerrar sesión, antes de borrar la sesión. En la web, `token` es el `endpoint` de la suscripción." }],
 ];
 
 const str = (extra = {}) => ({ type: "string", ...extra });
@@ -194,11 +195,22 @@ const schemas = {
   CambioPerfil: { type: "object", required: ["perfilId"], properties: { perfilId: { type: "integer", enum: [2, 3, 4, 5], description: "2 cliente · 3 mostrador · 4 chofer · 5 empresa" } } },
   AsignarDueno: { type: "object", required: ["usuarioId"], properties: { usuarioId: int() } },
   MarcarLeida: { type: "object", required: ["leida"], properties: { leida: { type: "boolean", example: true } } },
-  TokenPush: { type: "object", required: ["token"], properties: { token: str({ maxLength: 255, pattern: "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]+\\]$", example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }) } },
+  TokenPush: { type: "object", required: ["token"], properties: { token: str({ maxLength: 2048, description: "Token de Expo o, en la web, el endpoint de la suscripción", example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }) } },
   DispositivoPush: {
     type: "object",
-    required: ["token", "plataforma"],
-    properties: { token: str({ maxLength: 255, pattern: "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]+\\]$", example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]" }), plataforma: str({ enum: ["android", "ios"] }) },
+    required: ["plataforma"],
+    properties: {
+      suscripcion: {
+        type: "object",
+        description: "Solo web",
+        properties: {
+          endpoint: str({ format: "uri" }),
+          keys: { type: "object", properties: { p256dh: str(), auth: str() } },
+        },
+      },
+      token: str({ maxLength: 255, pattern: "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]+\\]$", example: "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]", description: "Solo teléfonos (token de Expo)" }),
+      plataforma: str({ enum: ["android", "ios", "web"] }),
+    },
   },
   Comision: { type: "object", required: ["comisionPorcentaje"], properties: { comisionPorcentaje: { type: "number", minimum: 0, maximum: 100 } } },
   VincularMP: {
