@@ -1,6 +1,8 @@
-import React from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { View, Text, Pressable, StyleSheet, Platform, AppState } from "react-native";
 import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { alCambiarNotificaciones, contarNoLeidas } from "../services/notificacionService";
 import { useAuth } from "../context/AuthContext";
 import { useThemeColor } from "./Themed";
 import BackButton from "./BackButton";
@@ -17,6 +19,8 @@ export default function AppHeader({ title, showBack, saludo }: { title: string; 
   const router = useRouter();
   const header = useThemeColor({}, "header");
   const headerText = useThemeColor({}, "headerText");
+
+  const noLeidas = useNoLeidas(!!userInfo, title);
 
   const nombre = userInfo?.nombre || userInfo?.usuario;
   const titulo = saludo ? `Hola, ${nombre ? String(nombre).split(" ")[0] : "bienvenido"}` : title;
@@ -36,6 +40,22 @@ export default function AppHeader({ title, showBack, saludo }: { title: string; 
       >
         {titulo}
       </Text>
+      {Platform.OS !== "web" && userInfo && (
+        <Pressable
+          onPress={() => router.push("/pantallas/notificaciones")}
+          style={({ pressed }) => [styles.campana, pressed && { opacity: 0.7 }]}
+          accessibilityLabel={noLeidas > 0 ? `Notificaciones, ${noLeidas} sin leer` : "Notificaciones"}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Ionicons name={noLeidas > 0 ? "notifications" : "notifications-outline"} size={24} color={headerText} />
+          {noLeidas > 0 && (
+            <View style={styles.globito}>
+              <Text style={styles.globitoTexto}>{noLeidas > 9 ? "9+" : noLeidas}</Text>
+            </View>
+          )}
+        </Pressable>
+      )}
       <Pressable
         onPress={() => router.push("/perfil")}
         style={({ pressed }) => [styles.avatar, pressed && { opacity: 0.7 }]}
@@ -49,6 +69,24 @@ export default function AppHeader({ title, showBack, saludo }: { title: string; 
       </Pressable>
     </View>
   );
+}
+
+/** Cantidad de avisos sin leer: al cambiar de pantalla, al volver a la app y al llegar uno. */
+function useNoLeidas(activo: boolean, pantalla: string) {
+  const [cantidad, setCantidad] = useState(0);
+  const actualizar = useCallback(() => {
+    if (!activo || Platform.OS === "web") return;
+    contarNoLeidas().then(setCantidad).catch(() => {});
+  }, [activo]);
+
+  useEffect(() => { actualizar(); }, [actualizar, pantalla]);
+  useEffect(() => alCambiarNotificaciones(actualizar), [actualizar]);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (estado) => { if (estado === "active") actualizar(); });
+    return () => sub.remove();
+  }, [actualizar]);
+  useEffect(() => { if (!activo) setCantidad(0); }, [activo]);
+  return cantidad;
 }
 
 const styles = StyleSheet.create({
@@ -72,4 +110,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarText: { fontSize: 14, fontWeight: "900" },
+  campana: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  globito: {
+    position: "absolute",
+    top: 2,
+    right: 0,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: "#DC2626",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  globitoTexto: { color: "#FFFFFF", fontSize: 11, fontWeight: "800" },
 });
