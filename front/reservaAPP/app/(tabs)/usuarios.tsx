@@ -21,7 +21,7 @@ interface Usuario {
   telefono?: string | number;
   email?: string;
   usuario?: string;
-  perfil_id: number;
+  perfilId: number;
 }
 
 /** Ids de perfil de la API (constants/permissions.js del backend). */
@@ -103,14 +103,14 @@ function UsuariosContenido({ miId }: { miId: number }) {
 
   const cuenta = useMemo(() => {
     const c: Record<number, number> = {};
-    usuarios.forEach((u) => (c[u.perfil_id] = (c[u.perfil_id] ?? 0) + 1));
+    usuarios.forEach((u) => (c[u.perfilId] = (c[u.perfilId] ?? 0) + 1));
     return c;
   }, [usuarios]);
 
   const visibles = useMemo(() => {
     const t = busqueda.trim().toLowerCase();
     return usuarios
-      .filter((u) => filtro === "todos" || String(u.perfil_id) === filtro)
+      .filter((u) => filtro === "todos" || String(u.perfilId) === filtro)
       .filter(
         (u) => !t || [u.nombre, u.apellido, u.usuario, u.email, u.dni, u.id].some((c) => String(c ?? "").toLowerCase().includes(t))
       )
@@ -123,7 +123,7 @@ function UsuariosContenido({ miId }: { miId: number }) {
       return;
     }
     setAbierto(u.id);
-    if (STAFF.includes(u.perfil_id) && !(u.id in empresaDe)) {
+    if (STAFF.includes(u.perfilId) && !(u.id in empresaDe)) {
       const id = await obtenerUsuarioEmpresaAsociado(u.id).catch(() => null);
       setEmpresaDe((m) => ({ ...m, [u.id]: id }));
     }
@@ -142,10 +142,10 @@ function UsuariosContenido({ miId }: { miId: number }) {
   };
 
   const cambiarPerfil = (u: Usuario, perfilId: number) => {
-    if (perfilId === u.perfil_id) return;
+    if (perfilId === u.perfilId) return;
     conOcupado(u.id, async () => {
       await actualizarPerfil(u.id, perfilId);
-      setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, perfil_id: perfilId } : x)));
+      setUsuarios((l) => l.map((x) => (x.id === u.id ? { ...x, perfilId } : x)));
       if (STAFF.includes(perfilId) && !(u.id in empresaDe)) {
         const id = await obtenerUsuarioEmpresaAsociado(u.id).catch(() => null);
         setEmpresaDe((m) => ({ ...m, [u.id]: id }));
@@ -247,13 +247,13 @@ function UsuariosContenido({ miId }: { miId: number }) {
             <EmptyState icon="people-outline" title="Sin resultados" description="Probá con otro filtro o búsqueda." />
           ) : (
             visibles.map((u) => {
-              const perfil = PERFIL[u.perfil_id] ?? { nombre: "Desconocido", variante: "default" as BadgeVariant };
+              const perfil = PERFIL[u.perfilId] ?? { nombre: "Desconocido", variante: "default" as BadgeVariant };
               const expandido = abierto === u.id;
               const esYo = u.id === miId;
-              const esAdmin = u.perfil_id === 1;
+              const esAdmin = u.perfilId === 1;
               const empresaId = empresaDe[u.id];
               const acciones: Accion[] = [];
-              if (STAFF.includes(u.perfil_id) && empresaId) {
+              if (STAFF.includes(u.perfilId) && empresaId) {
                 acciones.push({ icon: "unlink-outline", label: "Quitar de la empresa", onPress: () => desasociar(u) });
               }
               if (!esYo && !esAdmin) acciones.push({ icon: "trash-outline", label: "Eliminar", onPress: () => eliminar(u), peligro: true });
@@ -286,12 +286,12 @@ function UsuariosContenido({ miId }: { miId: number }) {
                             <SelectField
                               label="Perfil"
                               icon="shield-checkmark-outline"
-                              value={u.perfil_id}
+                              value={u.perfilId}
                               options={opcionesPerfil}
                               onChange={(v) => cambiarPerfil(u, v)}
                               disabled={ocupado === u.id}
                             />
-                            {STAFF.includes(u.perfil_id) && (
+                            {STAFF.includes(u.perfilId) && (
                               <SelectField
                                 label="Empresa"
                                 icon="business-outline"

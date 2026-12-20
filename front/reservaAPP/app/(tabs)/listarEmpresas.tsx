@@ -15,7 +15,7 @@ interface Empresa {
   cuit?: string | number;
   telefono?: string | number;
   email?: string;
-  localidad_id?: number;
+  localidadId?: number;
 }
 
 const avisar = (titulo: string, mensaje?: string) =>
@@ -55,7 +55,7 @@ function ListarEmpresasContenido() {
       const provPorId = new Map<number, string>((provs as any[]).map((p) => [p.id, p.nombre]));
       const mapa: Record<number, string> = {};
       (locs as any[]).forEach((l) => {
-        const prov = provPorId.get(l.provincia_id);
+        const prov = provPorId.get(l.provinciaId);
         mapa[l.id] = prov ? `${l.nombre}, ${prov}` : l.nombre;
       });
       setUbicacion(mapa);
@@ -80,7 +80,7 @@ function ListarEmpresasContenido() {
       .filter(
         (e) =>
           !t ||
-          [e.nombre, e.cuit, e.email, e.telefono, e.localidad_id ? ubicacion[e.localidad_id] : ""].some((c) =>
+          [e.nombre, e.cuit, e.email, e.telefono, e.localidadId ? ubicacion[e.localidadId] : ""].some((c) =>
             String(c ?? "").toLowerCase().includes(t)
           )
       );
@@ -167,7 +167,7 @@ function ListarEmpresasContenido() {
           ) : (
             visibles.map((e) => {
               const expandida = abierta === e.id;
-              const lugar = e.localidad_id ? ubicacion[e.localidad_id] : undefined;
+              const lugar = e.localidadId ? ubicacion[e.localidadId] : undefined;
               return (
                 <Card key={e.id} padded={false} style={styles.card}>
                   <ListRow

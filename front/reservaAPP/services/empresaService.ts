@@ -14,7 +14,7 @@ export const asociarUsuarioEmpresa = async (usuarioId: number, empresaId: number
 
 /** Id de la empresa a la que pertenece el usuario (o null). */
 export const obtenerUsuarioEmpresaAsociado = async (usuarioId: number): Promise<number | null> =>
-  datos<{ empresa_id: number | null }>(await apiClient.get(`/usuarios/${usuarioId}/empresa`))?.empresa_id ?? null;
+  datos<{ empresaId: number | null }>(await apiClient.get(`/usuarios/${usuarioId}/empresa`))?.empresaId ?? null;
 
 export const desasociarUsuarioEmpresa = async (usuarioId: number) => {
   const empresaId = await obtenerUsuarioEmpresaAsociado(usuarioId);

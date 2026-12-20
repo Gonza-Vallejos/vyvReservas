@@ -90,8 +90,8 @@ export default function ViajeForm({ viajeId }: { viajeId?: number }) {
           setOrigen(v.origenLocalidad);
           setDestino(v.destinoLocalidad);
           setPrecio(String(Number(v.precio ?? 0)));
-          setChoferId(v.usuarioEmpresa_id ?? null);
-          setTransporteId(v.medioTransporte_id ?? null);
+          setChoferId(v.usuarioEmpresaId ?? null);
+          setTransporteId(v.medioTransporteId ?? null);
           const [y, m, d] = String(v.fechaViaje).slice(0, 10).split("-").map(Number);
           setFecha(new Date(y, m - 1, d));
           const [h, mi] = String(v.horarioSalida ?? "00:00").split(":").map(Number);
