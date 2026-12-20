@@ -16,6 +16,8 @@ const reportesService = require("../services/reportesService");
 const cobrosService = require("../services/cobrosService");
 const recorridoService = require("../services/recorridoService");
 const geoService = require("../services/geoService");
+const ventasService = require("../services/ventasService");
+ventasService.create = async (data) => ({ id: 1, ...data });
 
 let ultimaReserva = null;
 reservaService.getById = async (id) => ({ id: Number(id) });
@@ -95,6 +97,17 @@ const casos = [
   ["empresa NO ve el recorrido de un viaje ajeno", "GET", "/api/v1/viajes/201/recorrido", "EMPRESA_1", 403],
   ["cliente NO ve recorridos", "GET", "/api/v1/viajes/200/recorrido", "CLIENTE_A", 403],
   ["admin ve cualquier recorrido", "GET", "/api/v1/viajes/201/recorrido", "ADMIN", 200],
+  // Chofer: reservas y cobros solo de los viajes asignados a él
+  ["chofer ve reservas de SU viaje asignado", "GET", "/api/v1/viajes/200/reservas", "CHOFER_1", 200],
+  ["chofer NO ve reservas de otro viaje de su empresa", "GET", "/api/v1/viajes/202/reservas", "CHOFER_1", 403],
+  ["chofer NO ve reservas de viaje de otra empresa", "GET", "/api/v1/viajes/201/reservas", "CHOFER_1", 403],
+  ["mostrador sigue viendo reservas de cualquier viaje de su empresa", "GET", "/api/v1/viajes/202/reservas", "MOSTRADOR_1", 200],
+  ["chofer cobra reserva de SU viaje asignado", "POST", "/api/v1/ventas", "CHOFER_1", 201, { reserva_id: 300, formaPago: "Efectivo" }],
+  ["mostrador cobra reserva de cualquier viaje de su empresa", "POST", "/api/v1/ventas", "MOSTRADOR_1", 201, { reserva_id: 302, formaPago: "Efectivo" }],
+  ["chofer NO cobra reserva de otro viaje de su empresa", "POST", "/api/v1/ventas", "CHOFER_1", 403, { reserva_id: 302, formaPago: "Efectivo" }],
+  ["chofer NO cobra reserva de otra empresa", "POST", "/api/v1/ventas", "CHOFER_1", 403, { reserva_id: 301, formaPago: "Efectivo" }],
+  ["chofer NO borra pasajeros", "DELETE", "/api/v1/pasajeros/400", "CHOFER_1", 403],
+  ["empresa (dueño) sigue sin registrar cobros", "POST", "/api/v1/ventas", "EMPRESA_1", 403, { reserva_id: 300, formaPago: "Efectivo" }],
 ];
 
 for (const [desc, method, url, who, esperado, body] of casos) {
