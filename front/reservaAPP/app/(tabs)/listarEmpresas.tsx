@@ -1,234 +1,225 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  Alert,
-  Platform,
-} from "react-native";
-import {
-  obtenerEmpresas,
-  eliminarEmpresa,
-} from "../../services/empresaService";
-import {
-  obtenerLocalidadesId,
-  obtenerProvinciasId,
-} from "../../services/viajeServices";
-import { useAuth } from "../../context/AuthContext";
-import { Redirect } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
+import React, { useCallback, useMemo, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Alert, Platform, Linking } from "react-native";
+import { Redirect, useFocusEffect, useRouter } from "expo-router";
+import { useAuth } from "@/context/AuthContext";
+import { useThemeColor } from "@/components/Themed";
+import { ActionBar, Button, Card, EmptyState, Fab, HeaderBand, ListRow, SearchBar } from "@/components/ui";
+import type { Accion } from "@/components/ui";
+import { obtenerEmpresas, eliminarEmpresa } from "@/services/empresaService";
+import { obtenerLocalidades, obtenerProvincias } from "@/services/viajeServices";
 
 interface Empresa {
   id: number;
   nombre: string;
-  direccion: string;
-  cuit: string;
-  telefono: string;
-  email: string;
-  localidad_id: number;
-  localidad_nombre?: string;
-  provincia_nombre?: string;
+  direccion?: string;
+  cuit?: string | number;
+  telefono?: string | number;
+  email?: string;
+  localidad_id?: number;
 }
 
-export default function EmpresaScreen() {
-  const { logout, userInfo } = useAuth();
+const avisar = (titulo: string, mensaje?: string) =>
+  Platform.OS === "web" ? window.alert(mensaje ? `${titulo}\n${mensaje}` : titulo) : Alert.alert(titulo, mensaje);
 
-  if (userInfo?.perfil !== "usuarioAdministrador") {
-    return <Redirect href="/(tabs)" />;
-  }
-  return <EmpresaScreenContenido />;
+export default function ListarEmpresas() {
+  const { userInfo, isLoading } = useAuth();
+  if (isLoading) return null;
+  if (userInfo?.perfil !== "usuarioAdministrador") return <Redirect href="/(tabs)" />;
+  return <ListarEmpresasContenido />;
 }
 
-function EmpresaScreenContenido() {
-  const { logout, userInfo } = useAuth();
-
+function ListarEmpresasContenido() {
+  const router = useRouter();
+  const background = useThemeColor({}, "background");
+  const headerText = useThemeColor({}, "headerText");
+  const text = useThemeColor({}, "text");
+  const textSecondary = useThemeColor({}, "textSecondary");
+  const primary = useThemeColor({}, "primary");
+  const borderSubtle = useThemeColor({}, "borderSubtle");
 
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  const [ubicacion, setUbicacion] = useState<Record<number, string>>({});
   const [cargando, setCargando] = useState(true);
-  const [seleccionado, setSeleccionado] = useState<number | null>(null);
+  const [refrescando, setRefrescando] = useState(false);
+  const [error, setError] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [abierta, setAbierta] = useState<number | null>(null);
 
-  useFocusEffect(
-    React.useCallback(() => {
-      obtenerListado();
-    }, [])
-  );
-  const obtenerListado = async () => {
+  const cargar = useCallback(async () => {
     try {
+      setError("");
       const data = await obtenerEmpresas();
-
-      const empresasConUbicacion = await Promise.all(
-        data.map(async (empresa: Empresa) => {
-          let localidad_nombre = "Desconocida";
-          let provincia_nombre = "Desconocida";
-
-          try {
-            const localidadData = await obtenerLocalidadesId(
-              empresa.localidad_id
-            );
-            if (localidadData) {
-              localidad_nombre = localidadData.nombre;
-
-              const provinciaData = await obtenerProvinciasId(
-                localidadData.provincia_id
-              );
-              if (provinciaData) {
-                provincia_nombre = provinciaData.nombre;
-              }
-            }
-          } catch (e) {
-            console.warn(
-              `Error obteniendo ubicación para empresa ${empresa.id}:`,
-              e
-            );
-          }
-
-          return {
-            ...empresa,
-            localidad_nombre,
-            provincia_nombre,
-          };
-        })
-      );
-
-      setEmpresas(empresasConUbicacion);
-    } catch (error) {
-      console.error("Error al obtener empresas:", error);
+      setEmpresas(Array.isArray(data) ? data : []);
+      // Localidades y provincias en dos pedidos (antes eran dos por empresa).
+      const [locs, provs] = await Promise.all([obtenerLocalidades().catch(() => []), obtenerProvincias().catch(() => [])]);
+      const provPorId = new Map<number, string>((provs as any[]).map((p) => [p.id, p.nombre]));
+      const mapa: Record<number, string> = {};
+      (locs as any[]).forEach((l) => {
+        const prov = provPorId.get(l.provincia_id);
+        mapa[l.id] = prov ? `${l.nombre}, ${prov}` : l.nombre;
+      });
+      setUbicacion(mapa);
+    } catch {
+      setError("No pudimos cargar las empresas. Revisá tu conexión.");
     } finally {
       setCargando(false);
+      setRefrescando(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [cargar])
+  );
+
+  const visibles = useMemo(() => {
+    const t = busqueda.trim().toLowerCase();
+    return [...empresas]
+      .sort((a, b) => String(a.nombre ?? "").localeCompare(String(b.nombre ?? "")))
+      .filter(
+        (e) =>
+          !t ||
+          [e.nombre, e.cuit, e.email, e.telefono, e.localidad_id ? ubicacion[e.localidad_id] : ""].some((c) =>
+            String(c ?? "").toLowerCase().includes(t)
+          )
+      );
+  }, [empresas, busqueda, ubicacion]);
+
+  const eliminar = async (e: Empresa) => {
+    try {
+      await eliminarEmpresa(e.id);
+      setEmpresas((prev) => prev.filter((x) => x.id !== e.id));
+      avisar("Empresa eliminada");
+    } catch (err: any) {
+      avisar("No se pudo eliminar", err?.response?.data?.message || "Intentá de nuevo.");
     }
   };
 
-  const toggleExpand = (id: number) => {
-    setSeleccionado(seleccionado === id ? null : id);
+  const confirmarEliminar = (e: Empresa) => {
+    const mensaje = `${e.nombre}. Esta acción no se puede deshacer.`;
+    if (Platform.OS === "web") {
+      if (window.confirm(`¿Eliminar la empresa?\n${mensaje}`)) eliminar(e);
+      return;
+    }
+    Alert.alert("¿Eliminar la empresa?", mensaje, [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Eliminar", style: "destructive", onPress: () => eliminar(e) },
+    ]);
   };
 
-  const renderItem = ({ item }: { item: Empresa }) => {
-    const estaExpandido = seleccionado === item.id;
-    const confirmarEliminacion = (id: number) => {
-      const mensaje =
-        "¿Estás seguro que querés eliminar esta empresa? Esta acción no se puede deshacer.";
-
-      if (Platform.OS === "web") {
-        const confirmacion = window.confirm(mensaje);
-        if (confirmacion) handleEliminar(id);
-      } else {
-        Alert.alert("Confirmar eliminación", mensaje, [
-          { text: "Cancelar", style: "cancel" },
-          {
-            text: "Eliminar",
-            style: "destructive",
-            onPress: () => handleEliminar(id),
-          },
-        ]);
-      }
-    };
-
-    const handleEliminar = async (id: number) => {
-      try {
-        await eliminarEmpresa(id);
-        setEmpresas((prev) => prev.filter((e) => e.id !== id));
-        if (seleccionado === id) setSeleccionado(null);
-      } catch (error) {
-        console.error("Error al eliminar la empresa:", error);
-        Alert.alert("Error", "No se pudo eliminar la empresa.");
-      }
-    };
-
-    return (
-      <TouchableOpacity
-        onPress={() => toggleExpand(item.id)}
-        style={[styles.card, estaExpandido && styles.cardExpandido]}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.tituloCard}>
-          Empresa: {item.nombre} - {item.id}
-        </Text>
-        <Text style={styles.info}>CUIT: {item.cuit}</Text>
-
-        {estaExpandido && (
-          <View style={styles.detalles}>
-            <Text style={styles.info}>Dirección: {item.direccion}</Text>
-            <Text style={styles.info}>Teléfono: {item.telefono}</Text>
-            <Text style={styles.info}>Email: {item.email}</Text>
-            <Text style={styles.info}>Localidad: {item.localidad_nombre}</Text>
-            <Text style={styles.info}>Provincia: {item.provincia_nombre}</Text>
-
-            <TouchableOpacity
-              onPress={() => confirmarEliminacion(item.id)}
-              style={styles.botonEliminar}
-            >
-              <Text style={styles.textoBotonEliminar}>Eliminar</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-      </TouchableOpacity>
-    );
+  const accionesDe = (e: Empresa): Accion[] => {
+    const tel = String(e.telefono ?? "").replace(/\D/g, "");
+    const acciones: Accion[] = [];
+    if (tel) acciones.push({ icon: "call-outline", label: "Llamar", onPress: () => Linking.openURL(`tel:${tel}`) });
+    if (e.email) acciones.push({ icon: "mail-outline", label: "Email", onPress: () => Linking.openURL(`mailto:${e.email}`) });
+    acciones.push({ icon: "trash-outline", label: "Eliminar", onPress: () => confirmarEliminar(e), peligro: true });
+    return acciones;
   };
 
   return (
-    <View style={styles.contenedor}>
-      {cargando ? (
-        <Text>Cargando...</Text>
-      ) : (
-        <FlatList
-          data={empresas}
-          keyExtractor={(item) => item.id.toString()}
-          renderItem={renderItem}
-        />
-      )}
+    <View style={{ flex: 1, backgroundColor: background }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 110 }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refrescando}
+            onRefresh={() => {
+              setRefrescando(true);
+              cargar();
+            }}
+            colors={[primary]}
+            tintColor={headerText}
+          />
+        }
+      >
+        <HeaderBand>
+          <Text style={[styles.kicker, { color: headerText }]}>
+            {cargando ? "Empresas" : `${empresas.length} ${empresas.length === 1 ? "empresa" : "empresas"}`}
+          </Text>
+          <SearchBar value={busqueda} onChangeText={setBusqueda} placeholder="Buscar por nombre, CUIT o localidad" onHeader />
+        </HeaderBand>
+
+        <View style={styles.lista}>
+          {cargando ? (
+            <ActivityIndicator size="large" color={primary} style={{ marginTop: 32 }} />
+          ) : error ? (
+            <View style={styles.centro}>
+              <EmptyState icon="cloud-offline-outline" title="Algo salió mal" description={error} />
+              <Button
+                variant="primary"
+                size="md"
+                onPress={() => {
+                  setCargando(true);
+                  cargar();
+                }}
+              >
+                Reintentar
+              </Button>
+            </View>
+          ) : visibles.length === 0 ? (
+            <EmptyState
+              icon="business-outline"
+              title={busqueda ? "Sin resultados" : "Todavía no hay empresas"}
+              description={busqueda ? "Probá con otra búsqueda." : "Tocá “Nueva empresa” para dar de alta la primera."}
+            />
+          ) : (
+            visibles.map((e) => {
+              const expandida = abierta === e.id;
+              const lugar = e.localidad_id ? ubicacion[e.localidad_id] : undefined;
+              return (
+                <Card key={e.id} padded={false} style={styles.card}>
+                  <ListRow
+                    icon="business"
+                    iconColor={primary}
+                    title={e.nombre}
+                    subtitle={lugar ?? (e.cuit ? `CUIT ${e.cuit}` : undefined)}
+                    onPress={() => setAbierta(expandida ? null : e.id)}
+                    accessibilityLabel={`${e.nombre}, ${expandida ? "ocultar" : "ver"} detalles`}
+                    last
+                  />
+                  {expandida && (
+                    <>
+                      <View style={[styles.detalle, { borderTopColor: borderSubtle }]}>
+                        <Dato etiqueta="CUIT" valor={e.cuit} color={text} sub={textSecondary} />
+                        <Dato etiqueta="Dirección" valor={e.direccion} color={text} sub={textSecondary} />
+                        <Dato etiqueta="Teléfono" valor={e.telefono} color={text} sub={textSecondary} />
+                        <Dato etiqueta="Email" valor={e.email} color={text} sub={textSecondary} />
+                      </View>
+                      <ActionBar acciones={accionesDe(e)} />
+                    </>
+                  )}
+                </Card>
+              );
+            })
+          )}
+        </View>
+      </ScrollView>
+
+      <Fab label="Nueva empresa" onPress={() => router.navigate("/(tabs)/crearEmpresa")} />
+    </View>
+  );
+}
+
+function Dato({ etiqueta, valor, color, sub }: { etiqueta: string; valor: unknown; color: string; sub: string }) {
+  return (
+    <View style={styles.dato}>
+      <Text style={[styles.datoEtiqueta, { color: sub }]}>{etiqueta}</Text>
+      <Text style={[styles.datoValor, { color }]} selectable>
+        {valor != null && String(valor) !== "" ? String(valor) : "—"}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  contenedor: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: "#fff",
-  },
-  card: {
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 18,
-    marginBottom: 16,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 5,
-    borderLeftWidth: 6,
-    borderLeftColor: "#4c68d7",
-    width: "99%",
-  },
-  cardExpandido: {
-    backgroundColor: "#e8f0fe",
-  },
-  tituloCard: {
-    fontWeight: "bold",
-    fontSize: 16,
-    marginBottom: 5,
-  },
-  info: {
-    fontSize: 14,
-    color: "#333",
-    marginBottom: 4,
-  },
-  detalles: {
-    marginTop: 10,
-  },
-  botonEliminar: {
-    backgroundColor: "#d32f2f",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    marginTop: 12,
-    alignSelf: "flex-start",
-  },
-  textoBotonEliminar: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 14,
-  },
+  kicker: { fontSize: 13, fontWeight: "600", opacity: 0.9, marginBottom: 10 },
+  lista: { paddingHorizontal: 16, paddingTop: 16, gap: 10 },
+  card: { borderRadius: 16 },
+  detalle: { paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: StyleSheet.hairlineWidth, gap: 10 },
+  dato: { flexDirection: "row", justifyContent: "space-between", gap: 16 },
+  datoEtiqueta: { fontSize: 13, fontWeight: "600" },
+  datoValor: { fontSize: 14, fontWeight: "600", flexShrink: 1, textAlign: "right" },
+  centro: { alignItems: "center", gap: 12, paddingBottom: 24 },
 });
