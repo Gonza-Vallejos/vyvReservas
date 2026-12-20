@@ -1,450 +1,215 @@
-import React, { useState, useEffect, useRef } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  TouchableOpacity,
-  Alert,
-  Platform,
-  ScrollView,
-  Pressable,
-  KeyboardAvoidingView,
-} from "react-native";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Platform, TextInput } from "react-native";
 import { Redirect, useRouter } from "expo-router";
+import { useAuth } from "@/context/AuthContext";
+import { Button, FeedbackBanner, FormScreen, FormSection, InputField, SelectField } from "@/components/ui";
+import type { Opcion } from "@/components/ui";
 import { crearEmpresa } from "@/services/empresaService";
-import { obtenerLocalidades } from "../../services/viajeServices";
-import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
-import { useAuth } from "../../context/AuthContext";
+import { obtenerLocalidades } from "@/services/viajeServices";
 
-type Localidad = {
-  id: number;
-  nombre: string;
-};
+type Campo = "nombre" | "direccion" | "cuit" | "telefono" | "email" | "localidad_id";
+type Errores = Partial<Record<Campo, string>>;
+const CAMPOS: Campo[] = ["nombre", "direccion", "cuit", "telefono", "email", "localidad_id"];
+const VACIO = { nombre: "", direccion: "", cuit: "", telefono: "", email: "" };
 
-const CrearEmpresa = () => {
-  const { logout, userInfo } = useAuth();
+const avisar = (titulo: string, mensaje?: string) =>
+  Platform.OS === "web" ? window.alert(mensaje ? `${titulo}\n${mensaje}` : titulo) : Alert.alert(titulo, mensaje);
 
-  if (userInfo?.perfil !== "usuarioAdministrador") {
-    return <Redirect href="/(tabs)" />;
-  }
+export default function CrearEmpresa() {
+  const { userInfo, isLoading } = useAuth();
+  if (isLoading) return null;
+  if (userInfo?.perfil !== "usuarioAdministrador") return <Redirect href="/(tabs)" />;
   return <CrearEmpresaContenido />;
-};
+}
 
-const CrearEmpresaContenido = () => {
-  const [nombre, setNombre] = useState("");
-  const [direccion, setDireccion] = useState("");
-  const [cuit, setCuit] = useState("");
-  const [telefono, setTelefono] = useState("");
-  const [email, setEmail] = useState("");
-  const [localidades, setLocalidades] = useState<Localidad[]>([]);
-  const [localidadInput, setLocalidadInput] = useState("");
-  const [localidadId, setLocalidadId] = useState<number | null>(null);
-  const [sugerencias, setSugerencias] = useState<Localidad[]>([]);
-  const [erroresCampo, setErroresCampo] = useState<Record<string, string>>({});
-
-  const inputRef = useRef<HTMLDivElement | null>(null);
+function CrearEmpresaContenido() {
   const router = useRouter();
-  const { logout, userInfo } = useAuth();
-
-
-  useEffect(() => {
-    const cargarLocalidades = async () => {
-      try {
-        const data = await obtenerLocalidades();
-        setLocalidades(data);
-      } catch (e) {
-        console.error("Error al cargar localidades", e);
-      }
-    };
-
-    cargarLocalidades();
-
-    if (Platform.OS === "web") {
-      const handleClickOutside = (event: MouseEvent) => {
-        if (
-          inputRef.current &&
-          !inputRef.current.contains(event.target as Node)
-        ) {
-          setSugerencias([]);
-        }
-      };
-      document.addEventListener("mousedown", handleClickOutside);
-      return () =>
-        document.removeEventListener("mousedown", handleClickOutside);
-    }
-  }, []);
-
-  const filtrarLocalidades = (texto: string) => {
-    const sugerenciasFiltradas = localidades.filter((l) =>
-      l.nombre.toLowerCase().startsWith(texto.toLowerCase())
-    );
-    setSugerencias(sugerenciasFiltradas);
+  const [form, setForm] = useState(VACIO);
+  const [localidadId, setLocalidadId] = useState<number | null>(null);
+  const [localidades, setLocalidades] = useState<{ id: number; nombre: string }[]>([]);
+  const [errores, setErrores] = useState<Errores>({});
+  const [errorApi, setErrorApi] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const refs = {
+    direccion: useRef<TextInput>(null),
+    cuit: useRef<TextInput>(null),
+    telefono: useRef<TextInput>(null),
+    email: useRef<TextInput>(null),
   };
 
-  const handleGuardar = async () => {
-    setErroresCampo({});
+  useEffect(() => {
+    obtenerLocalidades()
+      .then((data) => setLocalidades(Array.isArray(data) ? data : []))
+      .catch(() => setErrorApi("No pudimos cargar las localidades."));
+  }, []);
 
-    if (!nombre || !direccion || !cuit || !telefono || !email || !localidadId) {
-      const mensaje = "Por favor, completa todos los campos";
-      Platform.OS === "web" ? alert(mensaje) : Alert.alert(mensaje);
-      return;
-    }
+  const opciones: Opcion<number>[] = useMemo(
+    () =>
+      [...localidades]
+        .sort((a, b) => a.nombre.localeCompare(b.nombre))
+        .map((l) => ({ value: l.id, label: l.nombre })),
+    [localidades]
+  );
 
+  const limpiar = (campo: Campo) => {
+    if (errores[campo]) setErrores((e) => ({ ...e, [campo]: undefined }));
+  };
+
+  const cambiar = (campo: keyof typeof VACIO) => (valor: string) => {
+    const limpio = campo === "cuit" || campo === "telefono" ? valor.replace(/\D/g, "") : valor;
+    setForm((f) => ({ ...f, [campo]: limpio }));
+    limpiar(campo);
+  };
+
+  const validar = (): Errores => {
+    const e: Errores = {};
+    if (!form.nombre.trim()) e.nombre = "Ingresá el nombre de la empresa";
+    if (!form.direccion.trim()) e.direccion = "Ingresá la dirección";
+    if (!/^\d{1,11}$/.test(form.cuit)) e.cuit = "El CUIT tiene hasta 11 números, sin guiones";
+    if (!/^\d{10,13}$/.test(form.telefono)) e.telefono = "Entre 10 y 13 números, con característica";
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = "Ingresá un email válido";
+    if (!localidadId) e.localidad_id = "Elegí la localidad";
+    return e;
+  };
+
+  const guardar = async () => {
+    setErrorApi("");
+    const e = validar();
+    setErrores(e);
+    if (Object.keys(e).length) return;
+
+    setGuardando(true);
     try {
-      const nuevaEmpresa = {
-        nombre,
-        direccion,
-        cuit,
-        telefono,
-        email,
+      await crearEmpresa({
+        nombre: form.nombre.trim(),
+        direccion: form.direccion.trim(),
+        cuit: form.cuit,
+        telefono: form.telefono,
+        email: form.email.trim(),
         localidad_id: localidadId,
-      };
-
-      await crearEmpresa(nuevaEmpresa);
-
-      const mensaje = "Empresa creada correctamente";
-      Platform.OS === "web" ? alert(mensaje) : Alert.alert(mensaje);
-
-      setNombre("");
-      setDireccion("");
-      setCuit("");
-      setTelefono("");
-      setEmail("");
-      setLocalidadInput("");
+      });
+      avisar("Empresa creada", `${form.nombre.trim()} ya está dada de alta.`);
+      setForm(VACIO);
       setLocalidadId(null);
-      setSugerencias([]);
-      setErroresCampo({});
-      router.back();
-    } catch (error: any) {
-      const errores = error?.response?.data?.errors;
-      if (errores && Array.isArray(errores)) {
-        const erroresPorCampo: Record<string, string> = {};
-        errores.forEach((err: any) => {
-          erroresPorCampo[err.path] = err.msg;
+      setErrores({});
+      router.navigate("/(tabs)/listarEmpresas");
+    } catch (err: any) {
+      const lista = err?.response?.data?.errors;
+      if (Array.isArray(lista) && lista.length) {
+        const nuevos: Errores = {};
+        const sueltos: string[] = [];
+        lista.forEach((x: any) => {
+          if (CAMPOS.includes(x.path)) nuevos[x.path as Campo] = x.msg;
+          else sueltos.push(x.msg);
         });
-
-        setErroresCampo(erroresPorCampo);
-        const mensajeError = "Por favor, corrige los errores en el formulario.";
-        Platform.OS === "web" ? alert(mensajeError) : Alert.alert(mensajeError);
+        setErrores(nuevos);
+        if (sueltos.length) setErrorApi(sueltos.join("\n"));
       } else {
-        const mensajeError =
-          error?.response?.data?.message || "Error al crear la empresa.";
-        Platform.OS === "web"
-          ? alert("Error: " + mensajeError)
-          : Alert.alert("Error", mensajeError);
+        setErrorApi(err?.response?.data?.message || "No se pudo crear la empresa. Intentá de nuevo.");
       }
+    } finally {
+      setGuardando(false);
     }
   };
 
   return (
-    <KeyboardAwareScrollView
-      style={styles.container}
-      contentContainerStyle={{ flexGrow: 1 }}
-      keyboardShouldPersistTaps="handled"
-      enableOnAndroid={true}
-      extraScrollHeight={120} // espacio adicional para evitar superposición
+    <FormScreen
+      footer={
+        <Button variant="primary" size="lg" fullWidth loading={guardando} onPress={guardar}>
+          Crear empresa
+        </Button>
+      }
     >
-      <Text style={styles.label}>Nombre</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Nombre"
-        placeholderTextColor="#888"
-        value={nombre}
-        onChangeText={(text) => {
-          setNombre(text);
-          setErroresCampo((prev) => ({ ...prev, nombre: "" }));
-        }}
-      />
-      {erroresCampo.nombre && (
-        <Text style={styles.errorTexto}>{erroresCampo.nombre}</Text>
-      )}
+      {!!errorApi && <FeedbackBanner type="error" message={errorApi} onDismiss={() => setErrorApi("")} />}
 
-      <Text style={styles.label}>Dirección</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Dirección"
-        placeholderTextColor="#888"
-        value={direccion}
-        onChangeText={(text) => {
-          setDireccion(text);
-          setErroresCampo((prev) => ({ ...prev, direccion: "" }));
-        }}
-      />
-      {erroresCampo.direccion && (
-        <Text style={styles.errorTexto}>{erroresCampo.direccion}</Text>
-      )}
+      <FormSection titulo="Datos de la empresa">
+        <InputField
+          label="Nombre"
+          icon="business-outline"
+          placeholder="Ej: Transportes del Valle"
+          returnKeyType="next"
+          onSubmitEditing={() => refs.cuit.current?.focus()}
+          value={form.nombre}
+          onChangeText={cambiar("nombre")}
+          error={errores.nombre}
+          required
+        />
+        <InputField
+          ref={refs.cuit}
+          label="CUIT"
+          icon="document-text-outline"
+          placeholder="Sin guiones"
+          keyboardType="number-pad"
+          maxLength={11}
+          returnKeyType="next"
+          onSubmitEditing={() => refs.direccion.current?.focus()}
+          value={form.cuit}
+          onChangeText={cambiar("cuit")}
+          error={errores.cuit}
+          required
+        />
+      </FormSection>
 
-      <Text style={styles.label}>CUIT</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="CUIT"
-        placeholderTextColor="#888"
-        keyboardType="numeric"
-        value={cuit}
-        onChangeText={(text) => {
-          setCuit(text);
-          setErroresCampo((prev) => ({ ...prev, cuit: "" }));
-        }}
-      />
-      {erroresCampo.cuit && (
-        <Text style={styles.errorTexto}>{erroresCampo.cuit}</Text>
-      )}
+      <FormSection titulo="Ubicación">
+        <SelectField
+          label="Localidad"
+          icon="map-outline"
+          value={localidadId}
+          options={opciones}
+          onChange={(v) => {
+            setLocalidadId(v);
+            limpiar("localidad_id");
+          }}
+          placeholder="Elegí la localidad"
+          error={errores.localidad_id}
+          searchable
+          required
+        />
+        <InputField
+          ref={refs.direccion}
+          label="Dirección"
+          icon="location-outline"
+          placeholder="Calle y número"
+          returnKeyType="next"
+          onSubmitEditing={() => refs.telefono.current?.focus()}
+          value={form.direccion}
+          onChangeText={cambiar("direccion")}
+          error={errores.direccion}
+          required
+        />
+      </FormSection>
 
-      <Text style={styles.label}>Teléfono</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Teléfono"
-        placeholderTextColor="#888"
-        keyboardType="phone-pad"
-        value={telefono}
-        onChangeText={(text) => {
-          setTelefono(text);
-          setErroresCampo((prev) => ({ ...prev, telefono: "" }));
-        }}
-      />
-      {erroresCampo.telefono && (
-        <Text style={styles.errorTexto}>{erroresCampo.telefono}</Text>
-      )}
-
-      <Text style={styles.label}>Email</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Email"
-        placeholderTextColor="#888"
-        keyboardType="email-address"
-        value={email}
-        onChangeText={(text) => {
-          setEmail(text);
-          setErroresCampo((prev) => ({ ...prev, email: "" }));
-        }}
-      />
-      {erroresCampo.email && (
-        <Text style={styles.errorTexto}>{erroresCampo.email}</Text>
-      )}
-
-      <Text style={styles.label}>Localidad</Text>
-      {Platform.OS === "web" ? (
-        <div ref={inputRef} style={inputContainerWeb}>
-          <input
-            style={inputStyleWeb}
-            placeholder="Buscar localidad"
-            value={localidadInput}
-            onChange={(e) => {
-              setLocalidadInput(e.target.value);
-              filtrarLocalidades(e.target.value);
-              setLocalidadId(null);
-              setErroresCampo((prev) => ({ ...prev, localidad_id: "" }));
-            }}
-          />
-          {localidadInput && (
-            <button
-              onClick={() => {
-                setLocalidadInput("");
-                setLocalidadId(null);
-                setSugerencias([]);
-                setErroresCampo((prev) => ({ ...prev, localidad_id: "" }));
-              }}
-              style={clearButtonWeb}
-            >
-              ✕
-            </button>
-          )}
-          {sugerencias.length > 0 && (
-            <div style={suggestionBoxWeb}>
-              {sugerencias.map((l) => (
-                <div
-                  key={l.id}
-                  onClick={() => {
-                    setLocalidadInput(l.nombre);
-                    setLocalidadId(l.id);
-                    setSugerencias([]);
-                    setErroresCampo((prev) => ({ ...prev, localidad_id: "" }));
-                  }}
-                  style={suggestionWeb}
-                >
-                  {l.nombre}
-                </div>
-              ))}
-            </div>
-          )}
-          {erroresCampo.localidad_id && (
-            <Text style={styles.errorTexto}>{erroresCampo.localidad_id}</Text>
-          )}
-        </div>
-      ) : (
-        <>
-          <View style={styles.inputContainer}>
-            <TextInput
-              style={styles.input}
-              placeholderTextColor="#888"
-              placeholder="Buscar localidad"
-              value={localidadInput}
-              onChangeText={(text) => {
-                setLocalidadInput(text);
-                filtrarLocalidades(text);
-                setLocalidadId(null);
-                setErroresCampo((prev) => ({ ...prev, localidad_id: "" }));
-              }}
-              onBlur={() => setSugerencias([])}
-            />
-            {localidadInput.length > 0 && (
-              <Pressable
-                onPress={() => {
-                  setLocalidadInput("");
-                  setLocalidadId(null);
-                  setSugerencias([]);
-                  setErroresCampo((prev) => ({ ...prev, localidad_id: "" }));
-                }}
-                style={styles.clearIconContainer}
-              >
-                <Text style={{ fontSize: 18, color: "#aaa" }}>✕</Text>
-              </Pressable>
-            )}
-          </View>
-          {erroresCampo.localidad_id && (
-            <Text style={styles.errorTexto}>{erroresCampo.localidad_id}</Text>
-          )}
-          {sugerencias.length > 0 && (
-            <View style={styles.suggestionBox}>
-              {sugerencias.map((l) => (
-                <Pressable
-                  key={l.id}
-                  onPress={() => {
-                    setLocalidadInput(l.nombre);
-                    setLocalidadId(l.id);
-                    setSugerencias([]);
-                    setErroresCampo((prev) => ({ ...prev, localidad_id: "" }));
-                  }}
-                >
-                  <Text style={styles.suggestion}>{l.nombre}</Text>
-                </Pressable>
-              ))}
-            </View>
-          )}
-        </>
-      )}
-
-      <TouchableOpacity style={styles.botonGuardar} onPress={handleGuardar}>
-        <Text style={styles.botonTexto}>Guardar Empresa</Text>
-      </TouchableOpacity>
-
-      <View style={{ height: 100 }} />
-    </KeyboardAwareScrollView>
+      <FormSection titulo="Contacto">
+        <InputField
+          ref={refs.telefono}
+          label="Teléfono"
+          icon="call-outline"
+          placeholder="Ej: 3874123456"
+          keyboardType="phone-pad"
+          maxLength={13}
+          returnKeyType="next"
+          onSubmitEditing={() => refs.email.current?.focus()}
+          value={form.telefono}
+          onChangeText={cambiar("telefono")}
+          error={errores.telefono}
+          required
+        />
+        <InputField
+          ref={refs.email}
+          label="Email"
+          icon="mail-outline"
+          placeholder="contacto@empresa.com"
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="done"
+          onSubmitEditing={guardar}
+          value={form.email}
+          onChangeText={cambiar("email")}
+          error={errores.email}
+          required
+        />
+      </FormSection>
+    </FormScreen>
   );
-};
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 16,
-    backgroundColor: "#fff",
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: "bold",
-    marginBottom: 16,
-  },
-  label: {
-    fontWeight: "bold",
-    marginTop: 12,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 4,
-    color: "black"
-  },
-  inputContainer: {
-    position: "relative",
-  },
-  clearIconContainer: {
-    position: "absolute",
-    right: 10,
-    top: 12,
-  },
-  suggestionBox: {
-    backgroundColor: "#fff",
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    marginTop: 4,
-    maxHeight: 150,
-    zIndex: 10,
-  },
-  suggestion: {
-    padding: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: "#eee",
-  },
-  botonGuardar: {
-    marginTop: 20,
-    backgroundColor: "#4c68d7",
-    paddingVertical: 12,
-    borderRadius: 20,
-    alignItems: "center",
-    paddingHorizontal: 30,
-    alignSelf: "center",
-  },
-  botonTexto: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 16,
-  },
-  errorTexto: {
-    color: "red",
-    fontSize: 13,
-    marginBottom: 8,
-  },
-});
-
-// Estilos Web
-const inputStyleWeb: React.CSSProperties = {
-  width: "100%",
-  padding: 10,
-  fontSize: 16,
-  borderRadius: 8,
-  border: "1px solid #ccc",
-  marginBottom: 4,
-};
-
-const inputContainerWeb: React.CSSProperties = {
-  flexDirection: "row",
-  justifyContent: "space-between",
-  marginBottom: 12,
-  position: "relative",
-  width: "98%",
-};
-
-const suggestionBoxWeb: React.CSSProperties = {
-  backgroundColor: "#fff",
-  border: "1px solid #ccc",
-  borderRadius: 8,
-  marginTop: 4,
-  maxHeight: 150,
-  overflowY: "scroll",
-  zIndex: 999,
-  position: "absolute",
-  width: "100%",
-};
-
-const suggestionWeb: React.CSSProperties = {
-  padding: 10,
-  borderBottom: "1px solid #eee",
-  cursor: "pointer",
-  fontFamily: "Arial",
-};
-
-const clearButtonWeb: React.CSSProperties = {
-  position: "absolute",
-  right: -15,
-  top: 9,
-  background: "none",
-  border: "none",
-  fontSize: 16,
-  cursor: "pointer",
-};
-
-export default CrearEmpresa;
+}

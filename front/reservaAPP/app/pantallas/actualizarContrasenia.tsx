@@ -1,191 +1,139 @@
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import React, { useState } from "react";
-import {
-  Text,
-  View,
-  StyleSheet,
-  ScrollView,
-  TextInput,
-  Alert,
-  TouchableOpacity,
-} from "react-native";
-import { actualizarContraseña } from "../../services/usuarioService";
-import { useAuth } from "../../context/AuthContext";
+import React, { useRef, useState } from "react";
+import { Alert, Platform, TextInput } from "react-native";
+import { Redirect, useRouter } from "expo-router";
+import { useAuth } from "@/context/AuthContext";
+import { Button, FeedbackBanner, FormScreen, FormSection, InputField, PasswordChecklist } from "@/components/ui";
+import { actualizarContraseña } from "@/services/usuarioService";
+import { contraseniaValida } from "@/utils/contrasenia";
 
-//errores
-type Errores = {
-  contrasenia?: string;
-  nueva?: string;
-  repetir?: string;
-};
+type Campo = "actual" | "nueva" | "repetir";
+type Errores = Partial<Record<Campo, string>>;
 
-export default function ModificarContrasenia() {
-  const { id } = useLocalSearchParams();
+const avisar = (titulo: string, mensaje?: string) =>
+  Platform.OS === "web" ? window.alert(mensaje ? `${titulo}\n${mensaje}` : titulo) : Alert.alert(titulo, mensaje);
+
+export default function ActualizarContrasenia() {
+  const { userInfo, isLoading } = useAuth();
+  if (isLoading) return null;
+  if (!userInfo) return <Redirect href="/login" />;
+  return <ActualizarContraseniaContenido usuarioId={Number(userInfo.id)} />;
+}
+
+function ActualizarContraseniaContenido({ usuarioId }: { usuarioId: number }) {
   const router = useRouter();
-
-  const [contraseñaActual, setContraseñaActual] = useState("");
-  const [nuevaContraseña, setNuevaContraseña] = useState("");
-  const [repetirContraseña, setRepetirContraseña] = useState("");
+  const [actual, setActual] = useState("");
+  const [nueva, setNueva] = useState("");
+  const [repetir, setRepetir] = useState("");
   const [errores, setErrores] = useState<Errores>({});
-    const { logout, userInfo } = useAuth();
+  const [errorApi, setErrorApi] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const refNueva = useRef<TextInput>(null);
+  const refRepetir = useRef<TextInput>(null);
 
-  const handleGuardar = async () => {
-    const nuevosErrores: Errores = {};
-  
+  const limpiar = (campo: Campo) => {
+    if (errores[campo]) setErrores((e) => ({ ...e, [campo]: undefined }));
+  };
 
-    // Validación de campos vacíos
-    if (!contraseñaActual) {
-      nuevosErrores.contrasenia = "La contraseña actual es obligatoria";
-    }
+  const guardar = async () => {
+    setErrorApi("");
+    const e: Errores = {};
+    if (!actual) e.actual = "Ingresá tu contraseña actual";
+    if (!contraseniaValida(nueva)) e.nueva = "La nueva contraseña no cumple los requisitos";
+    else if (nueva === actual) e.nueva = "Tiene que ser distinta de la actual";
+    if (repetir !== nueva) e.repetir = "Las contraseñas no coinciden";
+    setErrores(e);
+    if (Object.keys(e).length) return;
 
-    if (!nuevaContraseña) {
-      nuevosErrores.nueva = "La nueva contraseña es obligatoria";
-    }
-
-    if (!repetirContraseña) {
-      nuevosErrores.repetir = "Debes repetir la nueva contraseña";
-    }
-
-    // Validación de coincidencia
-    if (nuevaContraseña !== repetirContraseña) {
-      nuevosErrores.repetir = "Las contraseñas no coinciden";
-    }
-
-    if (Object.keys(nuevosErrores).length > 0) {
-      setErrores(nuevosErrores);
-      return;
-    }
-
-    // Si todo está bien, limpiamos errores y continuamos
-    setErrores({});
-
+    setGuardando(true);
     try {
-      const payload = {
-        contraseniaActual: contraseñaActual,
-        nuevaContrasenia: nuevaContraseña,
-      };
-
-      await actualizarContraseña(Number(id), payload);
-
-      Alert.alert("Éxito", "Contraseña actualizada correctamente");
-      router.push("/login");
-    } catch (error: any) {
-      const erroresFormateados: Errores = {};
-
-      if (error.error) {
-        erroresFormateados.contrasenia = error.error;
-      } else if (error.mensaje) {
-        erroresFormateados.contrasenia = error.mensaje;
-      } else if (Array.isArray(error.errors)) {
-        error.errors.forEach((err: any) => {
-          erroresFormateados[err.path as keyof Errores] = err.msg;
+      await actualizarContraseña(usuarioId, { contraseniaActual: actual, nuevaContrasenia: nueva });
+      avisar("Contraseña actualizada", "La próxima vez que ingreses usá la nueva contraseña.");
+      if (router.canGoBack()) router.back();
+      else router.replace("/(tabs)/perfil");
+    } catch (err: any) {
+      const data = err?.response?.data;
+      if (err?.response?.status === 401) {
+        setErrores({ actual: data?.message || "La contraseña actual es incorrecta" });
+      } else if (Array.isArray(data?.errors) && data.errors.length) {
+        const nuevos: Errores = {};
+        data.errors.forEach((x: any) => {
+          if (x.path === "contraseniaActual") nuevos.actual = x.msg;
+          else nuevos.nueva = x.msg;
         });
+        setErrores(nuevos);
       } else {
-        erroresFormateados.contrasenia = "No se pudo actualizar la contraseña";
+        setErrorApi(data?.message || "No se pudo actualizar la contraseña. Intentá de nuevo.");
       }
-
-      setErrores(erroresFormateados);
+    } finally {
+      setGuardando(false);
     }
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Contraseña Actual</Text>
-        {errores.contrasenia && (
-          <Text style={styles.errorText}>{errores.contrasenia}</Text>
-        )}
-        <TextInput
-          style={styles.input}
-          placeholder="Contraseña Actual"
-          placeholderTextColor="#888"
-          secureTextEntry
-          value={contraseñaActual}
-          onChangeText={setContraseñaActual}
-        />
-      </View>
+    <FormScreen
+      footer={
+        <Button variant="primary" size="lg" fullWidth loading={guardando} onPress={guardar}>
+          Cambiar contraseña
+        </Button>
+      }
+    >
+      {!!errorApi && <FeedbackBanner type="error" message={errorApi} onDismiss={() => setErrorApi("")} />}
 
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Nueva Contraseña</Text>
-        {errores.nueva && <Text style={styles.errorText}>{errores.nueva}</Text>}
-        <TextInput
-          style={styles.input}
-          placeholder="Nueva Contraseña"
-          placeholderTextColor="#888"
-          secureTextEntry
-          value={nuevaContraseña}
-          onChangeText={setNuevaContraseña}
+      <FormSection titulo="Contraseña actual" descripcion="Por seguridad, confirmá primero la que usás hoy.">
+        <InputField
+          label="Contraseña actual"
+          icon="lock-closed-outline"
+          isPassword
+          autoCapitalize="none"
+          autoComplete="current-password"
+          returnKeyType="next"
+          onSubmitEditing={() => refNueva.current?.focus()}
+          value={actual}
+          onChangeText={(v) => {
+            setActual(v);
+            limpiar("actual");
+          }}
+          error={errores.actual}
+          required
         />
-      </View>
+      </FormSection>
 
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Repetir Nueva Contraseña</Text>
-        {errores.repetir && (
-          <Text style={styles.errorText}>{errores.repetir}</Text>
-        )}
-        <TextInput
-          style={styles.input}
-          placeholder="Repetir Nueva Contraseña"
-          placeholderTextColor="#888"
-          secureTextEntry
-          value={repetirContraseña}
-          onChangeText={setRepetirContraseña}
+      <FormSection titulo="Nueva contraseña">
+        <InputField
+          ref={refNueva}
+          label="Nueva contraseña"
+          icon="key-outline"
+          isPassword
+          autoCapitalize="none"
+          autoComplete="new-password"
+          returnKeyType="next"
+          onSubmitEditing={() => refRepetir.current?.focus()}
+          value={nueva}
+          onChangeText={(v) => {
+            setNueva(v);
+            limpiar("nueva");
+          }}
+          error={errores.nueva}
+          required
         />
-      </View>
-
-      <TouchableOpacity style={styles.button} onPress={handleGuardar}>
-        <Text style={styles.buttonText}>Guardar Cambios</Text>
-      </TouchableOpacity>
-    </ScrollView>
+        <PasswordChecklist valor={nueva} />
+        <InputField
+          ref={refRepetir}
+          label="Repetí la nueva contraseña"
+          icon="key-outline"
+          isPassword
+          autoCapitalize="none"
+          returnKeyType="done"
+          onSubmitEditing={guardar}
+          value={repetir}
+          onChangeText={(v) => {
+            setRepetir(v);
+            limpiar("repetir");
+          }}
+          error={errores.repetir}
+          required
+        />
+      </FormSection>
+    </FormScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    padding: 20,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#999",
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 15,
-    backgroundColor: "white",
-    color: "black"
-  },
-  button: {
-    backgroundColor: "#4c68d7",
-    paddingVertical: 12,
-    paddingHorizontal: 30,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-    marginTop: 20,
-    alignSelf: "center",
-  },
-  buttonText: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 16,
-    letterSpacing: 0.5,
-  },
-  errorText: {
-    color: "red",
-    fontSize: 12,
-    marginTop: 5,
-  },
-  inputGroup: {
-    marginBottom: 8,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "bold",
-    marginBottom: 4,
-    color: "#333",
-  },
-});

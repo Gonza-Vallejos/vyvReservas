@@ -1,270 +1,168 @@
+import React, { useEffect, useState } from "react";
+import { View, StyleSheet, ActivityIndicator, Alert, Platform } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import {
-  Text,
-  View,
-  StyleSheet,
-  ActivityIndicator,
-  ScrollView,
-  TextInput,
-  Alert,
-  TouchableOpacity,
-  Platform,
-} from "react-native";
-import {
-  obtenerPasajeroPorId,
-  actualizarReserva,
-} from "../../services/reservaService"; // Asegúrate de tener estos servicios
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "@/context/AuthContext";
+import { useThemeColor } from "@/components/Themed";
+import { Button, FeedbackBanner, FormScreen, FormSection, InputField } from "@/components/ui";
+import { obtenerPasajeroPorId, actualizarReserva } from "@/services/reservaService";
+
+type Campo = "nombre" | "apellido" | "dni" | "ubicacionOrigen" | "ubicacionDestino";
+type Errores = Partial<Record<Campo, string>>;
+const CAMPOS: Campo[] = ["nombre", "apellido", "dni", "ubicacionOrigen", "ubicacionDestino"];
+
+const avisar = (titulo: string, mensaje?: string) =>
+  Platform.OS === "web" ? window.alert(mensaje ? `${titulo}\n${mensaje}` : titulo) : Alert.alert(titulo, mensaje);
 
 export default function ModificarPasajero() {
-  const { id, idReserva, idViaje } = useLocalSearchParams();
-  const router = useRouter();
-  const { logout, userInfo, isLoading } = useAuth();
+  const { userInfo, isLoading } = useAuth();
+  if (isLoading) return null;
+  if (!userInfo) return <Redirect href="/login" />;
+  if (userInfo.perfil !== "usuarioCliente") return <Redirect href="/(tabs)" />;
+  return <ModificarPasajeroContenido />;
+}
 
-  const [loading, setLoading] = useState(true);
-  const [pasajero, setPasajero] = useState({
+function ModificarPasajeroContenido() {
+  const { id, idReserva, idViaje } = useLocalSearchParams<{ id: string; idReserva?: string; idViaje?: string }>();
+  const router = useRouter();
+  const primary = useThemeColor({}, "primary");
+
+  const [form, setForm] = useState<Record<Campo, string>>({
     nombre: "",
     apellido: "",
     dni: "",
     ubicacionOrigen: "",
     ubicacionDestino: "",
-    reserva_id: null,
   });
-  const [erroresBackend, setErroresBackend] = useState<{
-    [key: string]: string;
-  }>({});
+  const [reservaId, setReservaId] = useState<number | null>(null);
+  const [errores, setErrores] = useState<Errores>({});
+  const [errorApi, setErrorApi] = useState("");
+  const [cargando, setCargando] = useState(true);
+  const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
-    if (!isLoading) {
-      if (!userInfo) {
-        router.replace("/login");
-      } else if (userInfo.perfil !== "usuarioCliente") {
-        router.replace("/(tabs)");
-      }
-    }
-  }, [isLoading, userInfo]);
-
-  useEffect(() => {
-    const cargarDatos = async () => {
+    (async () => {
       try {
-        const datos = await obtenerPasajeroPorId(Number(id));
-        const pasajeroData = datos;
-        setPasajero({
-          nombre: pasajeroData.nombre ?? "",
-          apellido: pasajeroData.apellido ?? "",
-          dni: pasajeroData.dni?.toString() ?? "",
-          ubicacionOrigen:
-            pasajeroData.ubicacionOrigen ??
-            pasajeroData.reserva?.ubicacionOrigen ??
-            "",
-          ubicacionDestino:
-            pasajeroData.ubicacionDestino ??
-            pasajeroData.reserva?.ubicacionDestino ??
-            "",
-          reserva_id:
-            pasajeroData.reserva_id ?? pasajeroData.reserva?.id ?? null,
+        const p = await obtenerPasajeroPorId(Number(id));
+        setForm({
+          nombre: p?.nombre ?? "",
+          apellido: p?.apellido ?? "",
+          dni: p?.dni != null ? String(p.dni) : "",
+          ubicacionOrigen: p?.ubicacionOrigen ?? p?.reserva?.ubicacionOrigen ?? "",
+          ubicacionDestino: p?.ubicacionDestino ?? p?.reserva?.ubicacionDestino ?? "",
         });
-      } catch (error) {
-        Alert.alert("Error", "No se pudo cargar el pasajero");
+        setReservaId(p?.reserva_id ?? p?.reserva?.id ?? null);
+      } catch {
+        setErrorApi("No pudimos cargar los datos del pasajero.");
       } finally {
-        setLoading(false);
+        setCargando(false);
       }
-    };
+    })();
+  }, [id]);
 
-    cargarDatos();
-  }, []);
+  const cambiar = (campo: Campo) => (valor: string) => {
+    setForm((f) => ({ ...f, [campo]: campo === "dni" ? valor.replace(/\D/g, "") : valor }));
+    if (errores[campo]) setErrores((e) => ({ ...e, [campo]: undefined }));
+  };
 
-  if (isLoading || !userInfo) {
+  const validar = (): Errores => {
+    const e: Errores = {};
+    if (!form.nombre.trim()) e.nombre = "Ingresá el nombre";
+    if (!form.apellido.trim()) e.apellido = "Ingresá el apellido";
+    if (!/^\d{4,8}$/.test(form.dni)) e.dni = "El DNI tiene entre 4 y 8 números";
+    if (!form.ubicacionOrigen.trim()) e.ubicacionOrigen = "Indicá dónde sube";
+    if (!form.ubicacionDestino.trim()) e.ubicacionDestino = "Indicá dónde baja";
+    return e;
+  };
+
+  const guardar = async () => {
+    setErrorApi("");
+    const e = validar();
+    setErrores(e);
+    if (Object.keys(e).length) return;
+
+    setGuardando(true);
+    try {
+      await actualizarReserva(Number(id), { ...form, reserva_id: reservaId });
+      avisar("Pasajero actualizado");
+      if (router.canGoBack()) router.back();
+      else router.replace({ pathname: "/pantallas/detalleReserva", params: { idReserva, id: idViaje } });
+    } catch (err: any) {
+      const lista = err?.response?.data?.errors;
+      if (Array.isArray(lista) && lista.length) {
+        const nuevos: Errores = {};
+        const sueltos: string[] = [];
+        lista.forEach((x: any) => {
+          const campo = String(x.path ?? "").split(".").pop() as Campo;
+          if (CAMPOS.includes(campo)) nuevos[campo] = x.msg;
+          else sueltos.push(x.msg);
+        });
+        setErrores(nuevos);
+        if (sueltos.length) setErrorApi(sueltos.join("\n"));
+      } else {
+        setErrorApi(err?.response?.data?.message || "No se pudo actualizar el pasajero.");
+      }
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  if (cargando) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
+      <View style={styles.centro}>
+        <ActivityIndicator size="large" color={primary} />
       </View>
     );
   }
 
-  const handleChange = (campo: string, valor: string) => {
-    setPasajero((prev) => ({ ...prev, [campo]: valor }));
-  };
-
-  const handleGuardar = async () => {
-    try {
-      setErroresBackend({});
-      await actualizarReserva(Number(id), pasajero);
-
-      Alert.alert("Éxito", "Pasajero actualizado correctamente");
-      router.push({
-        pathname: "/pantallas/detalleReserva",
-        params: { idReserva: idReserva, id: idViaje },
-      });
-    } catch (error: any) {
-      const errores = error?.response?.data?.errors;
-
-      if (Array.isArray(errores)) {
-        const erroresMap: { [key: string]: string } = {};
-        errores.forEach((err: any) => {
-          const campo = err.path?.split(".").pop(); // ejemplo: personas[0].nombre → nombre
-          erroresMap[campo] = err.msg;
-        });
-        setErroresBackend(erroresMap);
-      } else {
-        Platform.OS === "web"
-          ? alert(
-              "Error: " + error?.response?.data?.message ||
-                "No se pudo actualizar el pasajero"
-            )
-          : Alert.alert(
-              "Error",
-              error?.response?.data?.message ||
-                "No se pudo actualizar el pasajero"
-            );
-      }
-    }
-  };
-
-  if (loading) {
-    return <ActivityIndicator size="large" style={{ marginTop: 50 }} />;
-  }
-
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Nombre</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Nombre"
-          placeholderTextColor="#888"
-          value={pasajero.nombre ?? ""}
-          onChangeText={(text) => handleChange("nombre", text)}
-        />
-        {erroresBackend.nombre && (
-          <Text style={styles.errorText}>{erroresBackend.nombre}</Text>
-        )}
-      </View>
+    <FormScreen
+      footer={
+        <Button variant="primary" size="lg" fullWidth loading={guardando} onPress={guardar}>
+          Guardar cambios
+        </Button>
+      }
+    >
+      {!!errorApi && <FeedbackBanner type="error" message={errorApi} onDismiss={() => setErrorApi("")} />}
 
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Apellido</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Apellido"
-          placeholderTextColor="#888"
-          value={pasajero.apellido ?? ""}
-          onChangeText={(text) => handleChange("apellido", text)}
+      <FormSection titulo="Datos del pasajero">
+        <InputField label="Nombre" icon="person-outline" value={form.nombre} onChangeText={cambiar("nombre")} error={errores.nombre} required />
+        <InputField label="Apellido" icon="person-outline" value={form.apellido} onChangeText={cambiar("apellido")} error={errores.apellido} required />
+        <InputField
+          label="DNI"
+          icon="card-outline"
+          keyboardType="number-pad"
+          maxLength={8}
+          value={form.dni}
+          onChangeText={cambiar("dni")}
+          error={errores.dni}
+          required
         />
-        {erroresBackend.apellido && (
-          <Text style={styles.errorText}>{erroresBackend.apellido}</Text>
-        )}
-      </View>
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>DNI</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="DNI"
-          placeholderTextColor="#888"
-          value={String(pasajero.dni ?? "")}
-          onChangeText={(text) => handleChange("dni", text)}
-          keyboardType="numeric"
-        />
-        {erroresBackend.dni && (
-          <Text style={styles.errorText}>{erroresBackend.dni}</Text>
-        )}
-      </View>
+      </FormSection>
 
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Ubicación Origen</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Ubicación Origen. Ej. Jujuy 345"
-          placeholderTextColor="#888"
-          value={pasajero.ubicacionOrigen ?? ""}
-          onChangeText={(text) => handleChange("ubicacionOrigen", text)}
+      <FormSection titulo="Dónde sube y dónde baja" descripcion="Así el chofer sabe dónde buscarlo y dejarlo.">
+        <InputField
+          label="Lugar de subida"
+          icon="location-outline"
+          placeholder="Ej: Jujuy 345"
+          value={form.ubicacionOrigen}
+          onChangeText={cambiar("ubicacionOrigen")}
+          error={errores.ubicacionOrigen}
+          required
         />
-        {erroresBackend.ubicacionOrigen && (
-          <Text style={styles.errorText}>{erroresBackend.ubicacionOrigen}</Text>
-        )}
-      </View>
-
-      <View style={styles.inputGroup}>
-        <Text style={styles.label}>Ubicación Destino</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Ubicación Destino. Ej. Salta 345"
-          placeholderTextColor="#888"
-          value={pasajero.ubicacionDestino ?? ""}
-          onChangeText={(text) => handleChange("ubicacionDestino", text)}
+        <InputField
+          label="Lugar de bajada"
+          icon="flag-outline"
+          placeholder="Ej: Salta 345"
+          value={form.ubicacionDestino}
+          onChangeText={cambiar("ubicacionDestino")}
+          error={errores.ubicacionDestino}
+          required
         />
-        {erroresBackend.ubicacionDestino && (
-          <Text style={styles.errorText}>
-            {erroresBackend.ubicacionDestino}
-          </Text>
-        )}
-      </View>
-
-      <TouchableOpacity style={styles.button} onPress={handleGuardar}>
-        <Text style={styles.buttonText}>Guardar Cambios</Text>
-      </TouchableOpacity>
-    </ScrollView>
+      </FormSection>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#fff",
-  },
-  container: {
-    padding: 20,
-  },
-  title: {
-    color: "white",
-    fontSize: 24,
-    marginBottom: 20,
-    fontWeight: "bold",
-    textAlign: "center",
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#999",
-    padding: 10,
-    borderRadius: 8,
-    marginBottom: 15,
-    backgroundColor: "white",
-  },
-  button: {
-    backgroundColor: "#4c68d7",
-    paddingVertical: 12,
-    paddingHorizontal: 30,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-    alignSelf: "center",
-  },
-  buttonText: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 16,
-    letterSpacing: 0.5,
-  },
-  inputGroup: {
-    marginBottom: 8,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "bold",
-    marginBottom: 4,
-    color: "#333",
-  },
-  errorText: {
-    color: "red",
-    fontSize: 12,
-    marginTop: -8,
-    marginBottom: 8,
-  },
+  centro: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
 });
