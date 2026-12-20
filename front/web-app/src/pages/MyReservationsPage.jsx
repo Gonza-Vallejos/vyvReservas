@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -483,6 +484,7 @@ const ReservationCard = ({
 const CancelDialog = ({ reserva, onClose, onConfirm }) => {
   const trip = getTrip(reserva);
   const departure = parseDeparture(trip);
+  const volverRef = useRef(null);
 
   useEffect(() => {
     const handleEsc = (e) => {
@@ -492,7 +494,21 @@ const CancelDialog = ({ reserva, onClose, onConfirm }) => {
     return () => document.removeEventListener('keydown', handleEsc);
   }, [onClose]);
 
-  return (
+  // Mientras está abierto: sin scroll de fondo y el foco en "Volver" (la opción segura).
+  useEffect(() => {
+    const anterior = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    volverRef.current?.querySelector('button')?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      if (anterior && typeof anterior.focus === 'function') anterior.focus();
+    };
+  }, []);
+
+  // Se dibuja en <body>: si quedara dentro de la lista, un contenedor animado (transform)
+  // hace que "position: fixed" se ubique respecto de la lista y no de la pantalla.
+  return createPortal(
     <div
       className="my-reservations__modal-overlay"
       role="presentation"
@@ -530,7 +546,7 @@ const CancelDialog = ({ reserva, onClose, onConfirm }) => {
           )}
           . Esta acción no se puede deshacer.
         </p>
-        <div className="my-reservations__modal-actions">
+        <div className="my-reservations__modal-actions" ref={volverRef}>
           <Button variant="secondary" size="md" onClick={onClose}>
             Volver
           </Button>
@@ -539,7 +555,8 @@ const CancelDialog = ({ reserva, onClose, onConfirm }) => {
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

@@ -8,6 +8,7 @@ import {
   Platform,
   ActivityIndicator,
   Linking,
+  Pressable,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -67,6 +68,7 @@ export default function PerfilScreen() {
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadingUser, setLoadingUser] = useState(false);
+  const [masOpciones, setMasOpciones] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [contraseniaBaja, setContraseniaBaja] = useState("");
   const [errorBaja, setErrorBaja] = useState("");
@@ -224,7 +226,7 @@ export default function PerfilScreen() {
   };
 
   const handleHelp = () => {
-    Linking?.openURL("mailto:ayuda@vyvreservas.com?subject=Consulta%20desde%20la%20app");
+    Linking?.openURL("mailto:vyvreservas25@gmail.com?subject=Consulta%20desde%20la%20app");
   };
 
   if (isLoading || loadingUser) {
@@ -431,74 +433,95 @@ export default function PerfilScreen() {
           </Button>
         </Card>
 
-        <Card style={styles.logoutCard}>
-          <View style={styles.cardTitleRow}>
-            <Ionicons name="trash-outline" size={20} color={errorColor} />
-            <Text style={[styles.cardTitle, { color: text }]} allowFontScaling>
-              Eliminar mi cuenta
-            </Text>
-          </View>
-          {!esCliente ? (
-            <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
-              Las cuentas de empresa, chofer y mostrador se dan de baja pidiéndolo a la empresa o al soporte.
-            </Text>
-          ) : !borrando ? (
-            <>
-              <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
-                Borra tus datos personales y los de los pasajeros de tus reservas. No se puede deshacer.{" "}
-                <Text style={{ color: primary }} onPress={() => abrirEnlace(URL_ELIMINAR_CUENTA)}>
-                  Más información
-                </Text>
-              </Text>
-              <Button variant="secondary" size="md" onPress={() => setBorrando(true)} icon="trash-outline" iconPosition="left">
+        {/* Opciones poco usadas (eliminar la cuenta): escondidas para no tocarlas sin querer. */}
+        <Pressable
+          onPress={() => {
+            setMasOpciones((abierto) => !abierto);
+            setBorrando(false);
+            setContraseniaBaja("");
+            setErrorBaja("");
+          }}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: masOpciones }}
+          hitSlop={8}
+          style={({ pressed }) => [styles.masOpciones, pressed && { opacity: 0.6 }]}
+        >
+          <Text style={[styles.masOpcionesTexto, { color: textMuted }]} allowFontScaling>
+            Más opciones de la cuenta
+          </Text>
+          <Ionicons name={masOpciones ? "chevron-up" : "chevron-down"} size={16} color={textMuted} />
+        </Pressable>
+
+        {masOpciones && (
+          <Card style={styles.logoutCard}>
+            <View style={styles.cardTitleRow}>
+              <Ionicons name="trash-outline" size={20} color={errorColor} />
+              <Text style={[styles.cardTitle, { color: text }]} allowFontScaling>
                 Eliminar mi cuenta
-              </Button>
-            </>
-          ) : (
-            <>
-              <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
-                Ingresá tu contraseña para confirmar. Tu cuenta y tus datos se van a borrar definitivamente.
               </Text>
-              <InputField
-                label="Contraseña"
-                value={contraseniaBaja}
-                onChangeText={(v) => {
-                  setContraseniaBaja(v);
-                  setErrorBaja("");
-                }}
-                isPassword
-                autoCapitalize="none"
-                editable={!eliminando}
-                error={errorBaja}
-                icon="lock-closed-outline"
-              />
-              <View style={styles.cardActions}>
-                <Button
-                  variant="ghost"
-                  size="md"
-                  onPress={() => {
-                    setBorrando(false);
-                    setContraseniaBaja("");
+            </View>
+            {!esCliente ? (
+              <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
+                Las cuentas de empresa, chofer y mostrador se dan de baja pidiéndolo a la empresa o al soporte.
+              </Text>
+            ) : !borrando ? (
+              <>
+                <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
+                  Borra tus datos personales y los de los pasajeros de tus reservas. No se puede deshacer.{" "}
+                  <Text style={{ color: primary }} onPress={() => abrirEnlace(URL_ELIMINAR_CUENTA)}>
+                    Más información
+                  </Text>
+                </Text>
+                <Button variant="secondary" size="md" onPress={() => setBorrando(true)} icon="trash-outline" iconPosition="left">
+                  Eliminar mi cuenta
+                </Button>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.cardDescription, { color: textSecondary }]} allowFontScaling>
+                  Ingresá tu contraseña para confirmar. Tu cuenta y tus datos se van a borrar definitivamente.
+                </Text>
+                <InputField
+                  label="Contraseña"
+                  value={contraseniaBaja}
+                  onChangeText={(v) => {
+                    setContraseniaBaja(v);
                     setErrorBaja("");
                   }}
-                  disabled={eliminando}
-                >
-                  Cancelar
-                </Button>
-                <Button
-                  variant="primary"
-                  size="md"
-                  onPress={confirmarEliminacion}
-                  loading={eliminando}
-                  disabled={eliminando}
-                  style={{ backgroundColor: errorColor, borderColor: errorColor }}
-                >
-                  Eliminar definitivamente
-                </Button>
-              </View>
-            </>
-          )}
-        </Card>
+                  isPassword
+                  autoCapitalize="none"
+                  editable={!eliminando}
+                  error={errorBaja}
+                  icon="lock-closed-outline"
+                />
+                <View style={styles.cardActions}>
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    onPress={() => {
+                      setBorrando(false);
+                      setContraseniaBaja("");
+                      setErrorBaja("");
+                    }}
+                    disabled={eliminando}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="md"
+                    onPress={confirmarEliminacion}
+                    loading={eliminando}
+                    disabled={eliminando}
+                    style={{ backgroundColor: errorColor, borderColor: errorColor }}
+                  >
+                    Eliminar definitivamente
+                  </Button>
+                </View>
+              </>
+            )}
+          </Card>
+        )}
 
         <View style={styles.legalLinks}>
           <Text style={[styles.note, { color: textMuted }]} onPress={() => abrirEnlace(URL_TERMINOS)}>
@@ -632,5 +655,18 @@ const styles = StyleSheet.create({
   logoutCard: {
     borderWidth: 1,
     borderColor: "rgba(239,68,68,0.2)",
+  },
+  masOpciones: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "center",
+    gap: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  masOpcionesTexto: {
+    fontSize: 14,
+    fontWeight: "600",
+    textDecorationLine: "underline",
   },
 });
