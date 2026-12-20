@@ -1,224 +1,95 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  Alert,
-  useColorScheme,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  ImageBackground,
-  ActivityIndicator,
-} from "react-native";
+import { View, Text, StyleSheet, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { enviarEmailRecuperacion } from "../services/authService";
+import { useThemeColor } from "@/components/Themed";
+import { AuthLayout, Button, FeedbackBanner, InputField } from "@/components/ui";
+
+const esEmailValido = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
 export default function RecuperarContrasenia() {
-  const [email, setEmail] = useState("");
-  const [mensaje, setMensaje] = useState("");
-  const [error, setError] = useState("");
-  const colorScheme = useColorScheme();
   const router = useRouter();
+  const success = useThemeColor({}, "success");
+  const textSecondary = useThemeColor({}, "textSecondary");
+
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState("");
+  const [enviado, setEnviado] = useState(false);
   const [loading, setLoading] = useState(false);
-
-  const isDark = colorScheme === "dark";
-
-  function esEmailValido(email: string) {
-    // No permitir espacios antes ni después del @ y formato estándar
-    const re =
-      /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*$/;
-    // Además, no permitir espacios en todo el email
-    if (/\s/.test(email)) return false;
-    // Además, no permitir espacios justo después del @
-    if (/@\s/.test(email)) return false;
-    return re.test(email.trim());
-  }
 
   const handleRecuperar = async () => {
     setError("");
-    setMensaje("");
-    setLoading(true); // mostrar spinner
-
-    // Validación: campo vacío
-    if (!email || email.trim() === "") {
-      setError("Por favor, ingresá tu correo electrónico.");
-      setLoading(false);
-      return;
-    }
-    // Validación: formato de email
     if (!esEmailValido(email)) {
       setError("Ingresá un correo electrónico válido.");
-      setLoading(false);
       return;
     }
-
-    // Validación: evitar caracteres peligrosos para SQL injection
-    if (/['"=;()\\]/.test(email)) {
-      setError("El correo electrónico contiene caracteres no permitidos.");
-      setLoading(false);
-      return;
-    }
-
+    setLoading(true);
     try {
-      let plataforma = "";
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-
-      if (Platform.OS === "web") {
-        plataforma = "web";
-        console.log("Está restableciendo desde la web", plataforma);
-      } else {
-        plataforma = "movil";
-        console.log("Está restableciendo desde la app móvil", plataforma);
-      }
-
-      await enviarEmailRecuperacion(email, plataforma);
-
-      setMensaje(
-        "Si el correo está registrado, recibirás un enlace para restablecer la contraseña."
-      );
-    } catch (err) {
-      console.error(err);
-      setError("Hubo un problema al intentar enviar el correo.");
-      setLoading(false);
+      await enviarEmailRecuperacion(email.trim(), Platform.OS === "web" ? "web" : "movil");
+      setEnviado(true);
+    } catch {
+      setError("No pudimos enviar el correo. Revisá tu conexión e intentá de nuevo.");
     } finally {
-      setLoading(false); // ocultar spinner
+      setLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <AuthLayout
+      titulo="Recuperar contraseña"
+      subtitulo="Te enviamos un enlace a tu email para crear una nueva"
+      onVolver={() => router.replace("/login")}
     >
-      <ImageBackground
-        source={require("../assets/images/fondo3.jpg")}
-        style={styles(isDark).backgroundImage}
-      >
-        <ScrollView
-          contentContainerStyle={styles(isDark).wrapper}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={styles(isDark).formContainer}>
-            <Text style={styles(isDark).title}>Recuperar contraseña</Text>
-
-            <TextInput
-              style={styles(isDark).input}
-              placeholder="Ingresá tu correo electrónico"
-              placeholderTextColor={isDark ? "#ccc" : "#888"}
-              value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                setLoading(false); // Oculta el spinner y habilita el botón al escribir
-              }}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-
-            {error !== "" && <Text style={styles(isDark).error}>{error}</Text>}
-            {mensaje !== "" && (
-              <Text style={styles(isDark).mensaje}>{mensaje}</Text>
-            )}
-
-            <Pressable
-              style={styles(isDark).button}
-              onPress={handleRecuperar}
-              disabled={loading} // desactivar botón mientras carga
-            >
-              {loading ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={styles(isDark).buttonText}>Enviar</Text>
-              )}
-            </Pressable>
-
-            <Text style={styles(isDark).volverLink}>
-              ¿Ya recordaste tu contraseña?{" "}
-              <Text
-                style={styles(isDark).linkText}
-                onPress={() => router.replace("/login")}
-              >
-                Iniciar sesión
-              </Text>
-            </Text>
+      {enviado ? (
+        <View style={styles.listo}>
+          <View style={[styles.icono, { backgroundColor: `${success}1A` }]}>
+            <Ionicons name="mail-open-outline" size={34} color={success} />
           </View>
-        </ScrollView>
-      </ImageBackground>
-    </KeyboardAvoidingView>
+          <Text style={[styles.listoTexto, { color: textSecondary }]}>
+            Si <Text style={{ fontWeight: "800" }}>{email.trim()}</Text> está registrado, en unos minutos te llega un enlace
+            para restablecer la contraseña. Revisá también la carpeta de spam.
+          </Text>
+          <Button variant="primary" size="lg" fullWidth onPress={() => router.replace("/login")}>
+            Volver a iniciar sesión
+          </Button>
+          <Button variant="ghost" size="md" fullWidth onPress={() => setEnviado(false)}>
+            Usar otro email
+          </Button>
+        </View>
+      ) : (
+        <>
+          {!!error && (
+            <FeedbackBanner type="error" message={error} onDismiss={() => setError("")} style={{ marginBottom: 12 }} />
+          )}
+          <InputField
+            label="Email"
+            icon="mail-outline"
+            placeholder="tu@email.com"
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="email"
+            value={email}
+            onChangeText={(t) => {
+              setEmail(t);
+              if (error) setError("");
+            }}
+            onSubmitEditing={handleRecuperar}
+            returnKeyType="send"
+            required
+          />
+          <Button variant="primary" size="lg" fullWidth loading={loading} onPress={handleRecuperar} style={{ marginTop: 8 }}>
+            Enviar enlace
+          </Button>
+        </>
+      )}
+    </AuthLayout>
   );
 }
 
-const styles = (isDark: boolean) =>
-  StyleSheet.create({
-    wrapper: {
-      flex: 1,
-      justifyContent: "center",
-      alignItems: "center",
-      //backgroundColor: isDark ? '#000' : '#fff',
-      paddingHorizontal: 20,
-    },
-    formContainer: {
-      width: "100%",
-      maxWidth: 360,
-      backgroundColor: isDark ? "rgba(17,17,17,0.9)" : "rgba(242,242,242,0.9)",
-      padding: 24,
-      borderRadius: 12,
-      elevation: 3,
-    },
-    title: {
-      fontSize: 22,
-      fontWeight: "bold",
-      color: "#007AFF",
-      marginBottom: 20,
-      textAlign: "center",
-    },
-    input: {
-      height: 48,
-      borderColor: "#007AFF",
-      borderWidth: 1,
-      borderRadius: 8,
-      marginBottom: 12,
-      paddingHorizontal: 12,
-      color: isDark ? "#fff" : "#000",
-      backgroundColor: isDark ? "#1a1a1a" : "#fff",
-    },
-    button: {
-      backgroundColor: "#4c68d7",
-      paddingVertical: 12,
-      borderRadius: 20,
-      alignItems: "center",
-      marginTop: 10,
-    },
-    buttonText: {
-      color: "#fff",
-      fontWeight: "bold",
-      fontSize: 16,
-    },
-    error: {
-      color: "red",
-      marginBottom: 10,
-      textAlign: "center",
-    },
-    mensaje: {
-      color: "green",
-      marginBottom: 10,
-      textAlign: "center",
-    },
-    volverLink: {
-      marginTop: 20,
-      textAlign: "center",
-      color: isDark ? "#aaa" : "#444",
-    },
-    linkText: {
-      color: "#007AFF",
-      fontWeight: "bold",
-    },
-    backgroundImage: {
-      flex: 1,
-      width: "100%",
-      height: "100%",
-      resizeMode: "cover",
-    },
-  });
+const styles = StyleSheet.create({
+  listo: { alignItems: "center", gap: 12 },
+  icono: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  listoTexto: { fontSize: 15, lineHeight: 22, textAlign: "center", fontWeight: "500", marginBottom: 8 },
+});

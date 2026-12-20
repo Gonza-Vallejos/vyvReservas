@@ -1,9 +1,28 @@
 import React from 'react';
-import { Platform, useColorScheme } from 'react-native';
+import { Platform, View, useColorScheme } from 'react-native';
 import { Tabs, Redirect } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import Colors from '@/constants/Colors';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+/** Ícono de cada pestaña: [sin seleccionar, seleccionada]. */
+const ICONOS: Record<string, [IconName, IconName]> = {
+  index: ["home-outline", "home"],
+  viajes: ["search-outline", "search"],
+  reserva: ["ticket-outline", "ticket"],
+  perfil: ["person-outline", "person"],
+  usuarios: ["people-outline", "people"],
+  empresaUsuarios: ["people-outline", "people"],
+  choferViajes: ["map-outline", "map"],
+  listarViajes: ["map-outline", "map"],
+  choferReserva: ["reader-outline", "reader"],
+  listarReservas: ["ticket-outline", "ticket"],
+  listarTransportes: ["bus-outline", "bus"],
+  crearEmpresa: ["add-circle-outline", "add-circle"],
+  listarEmpresas: ["business-outline", "business"],
+};
 
 export default function TabLayout() {
   const { isLoggedIn, isLoading, userInfo } = useAuth();
@@ -18,75 +37,42 @@ export default function TabLayout() {
       screenOptions={({ route }) => ({
         tabBarShowLabel: true,
         headerShown: false,
-        tabBarHideOnKeyboard: false,
-        tabBarActiveTintColor: theme.tabIconSelected,
-        tabBarInactiveTintColor: theme.tabIconDefault,
+        tabBarHideOnKeyboard: true,
+        tabBarActiveTintColor: theme.primary,
+        tabBarInactiveTintColor: theme.textMuted,
         tabBarStyle: {
-          position: "relative",
-          bottom: 0,
-          left: 0,
-          right: 0,
           backgroundColor: theme.surface,
-          borderTopColor: theme.border,
-          borderTopWidth: 1,
-          height: Platform.OS === "ios" ? 84 : 64,
-          paddingBottom: Platform.OS === "ios" ? 24 : 6,
-          paddingTop: 6,
-          elevation: 8,
-          shadowColor: "#000",
-          shadowOpacity: 0.06,
-          shadowOffset: { width: 0, height: -2 },
-          shadowRadius: 6,
+          borderTopWidth: 0,
+          height: Platform.OS === "ios" ? 88 : 68,
+          paddingBottom: Platform.OS === "ios" ? 26 : 10,
+          paddingTop: 8,
+          elevation: 12,
+          shadowColor: "#0F172A",
+          shadowOpacity: 0.08,
+          shadowOffset: { width: 0, height: -3 },
+          shadowRadius: 10,
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: "600",
-          marginTop: 2,
+          fontWeight: "700",
+          marginTop: 4,
         },
-        tabBarIconStyle: {
-          marginTop: 2,
-        },
-        tabBarIcon: ({ color, size }) => {
-          let iconName: keyof typeof Ionicons.glyphMap = "home-outline";
-
-          switch (route.name) {
-            case "index":
-              iconName = "home-outline";
-              break;
-            case "reserva":
-              iconName = "calendar-outline";
-              break;
-            case "viajes":
-              iconName = "navigate-outline";
-              break;
-            case "perfil":
-              iconName = "person-circle-outline";
-              break;
-            case "usuarios":
-            case "empresaUsuarios":
-              iconName = "people-outline";
-              break;
-            case "choferViajes":
-            case "listarViajes":
-              iconName = "trail-sign-outline";
-              break;
-            case "choferReserva":
-              iconName = "reader-outline";
-              break;
-            case "listarReservas":
-              iconName = "clipboard-outline";
-              break;
-            case "listarTransportes":
-              iconName = "bus-outline";
-              break;
-            case "crearEmpresa":
-              iconName = "business-outline";
-              break;
-            case "listarEmpresas":
-              iconName = "clipboard-outline";
-              break;
-          }
-          return <Ionicons name={iconName} size={size} color={color} />;
+        tabBarIcon: ({ color, focused }) => {
+          const [outline, filled] = ICONOS[route.name] ?? ["ellipse-outline", "ellipse"];
+          return (
+            <View
+              style={{
+                width: 56,
+                height: 30,
+                borderRadius: 15,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: focused ? `${theme.primary}1F` : "transparent",
+              }}
+            >
+              <Ionicons name={focused ? filled : outline} size={22} color={color} />
+            </View>
+          );
         },
       })}
     >
@@ -178,9 +164,9 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="listarReservas"
+        name="listarViajes"
         options={{
-          title: "Reservas",
+          title: "Viajes",
           href:
             userInfo?.perfil === "usuarioEmpresa" ||
             userInfo?.perfil === "usuarioMostrador"
@@ -190,9 +176,9 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="listarViajes"
+        name="listarReservas"
         options={{
-          title: "Viajes",
+          title: "Reservas",
           href:
             userInfo?.perfil === "usuarioEmpresa" ||
             userInfo?.perfil === "usuarioMostrador"

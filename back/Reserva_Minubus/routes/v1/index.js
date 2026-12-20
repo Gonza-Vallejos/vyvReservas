@@ -190,7 +190,8 @@ viajes.delete("/:id", auth, roles(EMPRESA, MOSTRADOR), AC.requireViajeAccess(), 
 viajes.get("/:id/asientos", auth, roles(...TODOS), viajesController.obtenerAsientosOcupados);
 viajes.get("/:id/pasajeros", auth, roles(ADMIN, ...STAFF), AC.requireViajeAccess(), reservaController.listarPasajerosPorViaje);
 viajes.get("/:id/recorrido", auth, roles(ADMIN, ...STAFF), AC.requireViajeAccess(), viajesController.obtenerRecorrido);
-viajes.get("/:id/reservas", auth, roles(ADMIN, EMPRESA, MOSTRADOR), AC.requireViajeAccess(), reservaController.listarReservasPorViaje);
+// El chofer ve las reservas (para cobrar en efectivo al subir) solo de los viajes asignados a él.
+viajes.get("/:id/reservas", auth, roles(ADMIN, EMPRESA, MOSTRADOR, CHOFER), AC.requireViajeAccess(undefined, { choferSoloAsignados: true }), reservaController.listarReservasPorViaje);
 validateIdParams(viajes, ["id"]);
 router.use("/viajes", viajes);
 
@@ -232,7 +233,8 @@ router.use("/pagos", paymentLimiter, pagos);
 const ventas = express.Router();
 ventas.get("/", auth, roles(ADMIN), ventasController.obtenerVentas);
 ventas.get("/:id", auth, roles(ADMIN), ventasController.obtenerVentasPorId);
-ventas.post("/", auth, roles(ADMIN, MOSTRADOR), V.crearVenta, AC.requireReservaAccess((req) => req.body?.reserva_id), ventasController.crearVenta);
+// El chofer registra cobros solo de reservas de viajes asignados a él. No puede borrar pasajeros.
+ventas.post("/", auth, roles(ADMIN, MOSTRADOR, CHOFER), V.crearVenta, AC.requireReservaAccess((req) => req.body?.reserva_id, { choferSoloAsignados: true }), ventasController.crearVenta);
 validateIdParams(ventas, ["id"]);
 router.use("/ventas", ventas);
 

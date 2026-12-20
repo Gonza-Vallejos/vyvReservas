@@ -1,25 +1,18 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  Alert,
-  Platform,
-  TextInput,
-} from "react-native";
-import { useNavigation } from "@react-navigation/native";
-import {
-  obtenerTransportePorEmpresa,
-  eliminarTransporte,
-} from "../../services/transporteService";
+import React, { useCallback, useMemo, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Alert, Platform } from "react-native";
+import { Redirect, router, useFocusEffect } from "expo-router";
+import { obtenerTransportePorEmpresa, eliminarTransporte } from "../../services/transporteService";
 import { useAuth } from "@/context/AuthContext";
-import { Redirect, router } from "expo-router";
-
-interface Empresa {
-  nombre: string;
-}
+import { useThemeColor } from "@/components/Themed";
+import HeaderBand from "@/components/ui/HeaderBand";
+import SearchBar from "@/components/ui/SearchBar";
+import Card from "@/components/ui/Card";
+import ListRow from "@/components/ui/ListRow";
+import ActionBar from "@/components/ui/ActionBar";
+import StatTile from "@/components/ui/StatTile";
+import EmptyState from "@/components/ui/EmptyState";
+import Button from "@/components/ui/Button";
+import Fab from "@/components/ui/Fab";
 
 interface MedioTransporte {
   id: number;
@@ -27,385 +20,184 @@ interface MedioTransporte {
   patente: string;
   marca: string;
   cantLugares: number;
-  Empresa: Empresa;
+  Empresa?: { nombre?: string };
 }
 
 const ListarTransportes = () => {
-  const { logout, userInfo } = useAuth();
+  const { userInfo } = useAuth();
 
-  if (
-    !userInfo ||
-    !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)
-  ) {
+  if (!userInfo || !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)) {
     return <Redirect href="/(tabs)" />;
   }
   return <ListarTransportesContenido />;
 };
 
+const avisar = (titulo: string, mensaje?: string) =>
+  Platform.OS === "web" ? window.alert(mensaje ? `${titulo}\n${mensaje}` : titulo) : Alert.alert(titulo, mensaje);
+
 const ListarTransportesContenido = () => {
-  const [transportes, setTransportes] = useState<MedioTransporte[]>([]);
-  const [busqueda, setBusqueda] = useState("");
-  const { logout, userInfo } = useAuth();
-  const navigation = useNavigation();
-
+  const { userInfo } = useAuth();
+  // Solo el mostrador da de alta, edita y da de baja transportes; el dueño los consulta.
   const esMostrador = userInfo?.perfil === "usuarioMostrador";
+  const background = useThemeColor({}, "background");
+  const headerText = useThemeColor({}, "headerText");
+  const primary = useThemeColor({}, "primary");
+  const success = useThemeColor({}, "success");
 
+  const [transportes, setTransportes] = useState<MedioTransporte[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [refrescando, setRefrescando] = useState(false);
+  const [error, setError] = useState("");
+  const [busqueda, setBusqueda] = useState("");
 
-  useEffect(() => {
-    const fetchTransportes = async () => {
-      try {
-        if (userInfo?.empresa_id) {
-          const data = await obtenerTransportePorEmpresa(userInfo?.empresa_id);
-          setTransportes(data);
-        }
-      } catch (error) {
-        console.error("Error al obtener transportes:", error);
-      }
-    };
-
-    fetchTransportes();
-  }, []);
-
-  const hayFiltrosActivos = busqueda !== "";
-  const handleEliminar = async (id: number) => {
-    if (Platform.OS === "web") {
-      const confirmar = window.confirm(
-        "¿Estás seguro de que deseas dar de baja este transporte?"
-      );
-      if (confirmar) {
-        await eliminar(id); // llamada directa si confirma
-      }
-    } else {
-      Alert.alert(
-        "Confirmar eliminación",
-        "¿Estás seguro de que deseas dar de baja este transporte?",
-        [
-          { text: "Cancelar", style: "cancel" },
-          {
-            text: "Sí, eliminar",
-            style: "destructive",
-            onPress: () => eliminar(id), // llamada dentro del onPress
-          },
-        ]
-      );
+  const cargar = useCallback(async () => {
+    if (!userInfo?.empresa_id) {
+      setError("No se pudo obtener la empresa de tu usuario.");
+      setCargando(false);
+      return;
     }
+    try {
+      setError("");
+      setTransportes(await obtenerTransportePorEmpresa(userInfo.empresa_id));
+    } catch {
+      setError("No pudimos cargar los transportes. Revisá tu conexión.");
+    } finally {
+      setCargando(false);
+      setRefrescando(false);
+    }
+  }, [userInfo?.empresa_id]);
+
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [cargar])
+  );
+
+  const filtrados = useMemo(() => {
+    const texto = busqueda.trim().toLowerCase();
+    if (!texto) return transportes;
+    return transportes.filter((t) =>
+      [t.nombre, t.marca, t.patente].some((c) => String(c ?? "").toLowerCase().includes(texto))
+    );
+  }, [transportes, busqueda]);
+
+  const lugares = transportes.reduce((n, t) => n + (Number(t.cantLugares) || 0), 0);
+  const empresa = transportes[0]?.Empresa?.nombre ?? "";
+
+  const confirmarEliminar = (t: MedioTransporte) => {
+    const mensaje = `${t.nombre} (${t.patente}) dejará de estar disponible para nuevos viajes.`;
+    if (Platform.OS === "web") {
+      if (window.confirm(`¿Dar de baja este transporte?\n${mensaje}`)) eliminar(t.id);
+      return;
+    }
+    Alert.alert("¿Dar de baja este transporte?", mensaje, [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Dar de baja", style: "destructive", onPress: () => eliminar(t.id) },
+    ]);
   };
 
   const eliminar = async (id: number) => {
     try {
       await eliminarTransporte(id);
       setTransportes((prev) => prev.filter((t) => t.id !== id));
-
-      if (Platform.OS === "web") {
-        alert("Transporte eliminado correctamente"); // alert simple en web
-      } else {
-        Alert.alert("Transporte eliminado correctamente"); // alert nativo en celu
-      }
-    } catch (error: any) {
-      console.error("Error al eliminar transporte:", error.response?.data);
-      const mensajeError =
-        error.response?.data?.message || "Error al eliminar el transporte.";
-
-      if (Platform.OS === "web") {
-        alert("Atención!! " + mensajeError);
-      } else {
-        Alert.alert("Atención!!", mensajeError);
-      }
+      avisar("Transporte dado de baja");
+    } catch (e: any) {
+      avisar("No se pudo dar de baja", e?.response?.data?.message || "Intentá de nuevo.");
     }
   };
 
-  const transporteFiltrados = transportes.filter((transporte) => {
-    const texto = busqueda.toLowerCase();
-
-    return (
-      transporte.nombre.toLowerCase().includes(texto) ||
-      transporte.marca.toLowerCase().includes(texto) ||
-      transporte.patente.toLowerCase().includes(texto)
-    );
-  });
-
-  const limpiarFiltros = () => {
-    setBusqueda("");
-  };
-
-  const handleEditar = (id: number) => {
-    router.push({
-      pathname: "/pantallas/editarTransporte",
-      params: { id: id },
-    });
-  };
-
-  const handleAgregar = () => {
-    router.push({ pathname: "/pantallas/crearTransporte" });
-  };
-
-  const handleListarChoferes = () => {
-    router.push({ pathname: "/empresaUsuarios" });
-  };
-
   return (
-    <View style={styles.container}>
-      <View style={styles.filaBotones}>
-        {esMostrador && (
-          <TouchableOpacity
-            style={styles.agregarButton}
-            onPress={handleAgregar}
-          >
-            <Text style={styles.agregarButtonText}>+ Agregar Transporte</Text>
-          </TouchableOpacity>
-        )}
+    <View style={{ flex: 1, backgroundColor: background }}>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: esMostrador ? 110 : 32 }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={refrescando}
+            onRefresh={() => {
+              setRefrescando(true);
+              cargar();
+            }}
+            colors={[primary]}
+            tintColor={headerText}
+          />
+        }
+      >
+        <HeaderBand style={{ paddingBottom: 52 }}>
+          {!!empresa && <Text style={[styles.kicker, { color: headerText }]}>{empresa}</Text>}
+          <SearchBar value={busqueda} onChangeText={setBusqueda} placeholder="Buscar por nombre, marca o patente" onHeader />
+        </HeaderBand>
 
-        {esMostrador && (
-          <TouchableOpacity
-            style={styles.agregarButton}
-            onPress={handleListarChoferes}
-          >
-            <Text style={styles.agregarButtonText}>Ver Choferes</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-      <View style={styles.filaBotones}>
-        {hayFiltrosActivos && (
-          <TouchableOpacity
-            style={styles.limpiarFiltrosButton}
-            onPress={limpiarFiltros}
-          >
-            <Text style={styles.limpiarFiltrosText}>Limpiar Filtros</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-      <Text style={styles.title}>
-        {transportes.length > 0
-          ? `${transportes[0].Empresa?.nombre ?? ""} - Transportes`
-          : "Transportes"}
-      </Text>
-      {/* Input búsqueda */}
-      <TextInput
-        style={styles.input}
-        placeholder="Buscar por nombre, marca o patente..."
-        placeholderTextColor="#888"
-        value={busqueda}
-        onChangeText={setBusqueda}
-      />
-      {transporteFiltrados.length === 0 ? (
-        <Text style={styles.empty}>
-          No hay transportes activos para esta empresa.
-        </Text>
-      ) : (
-        <FlatList
-          data={transporteFiltrados}
-          keyExtractor={(item) => item.id.toString()}
-          renderItem={({ item }) => (
-            <View style={styles.transporteCard}>
-              <Text style={styles.transporteNombre}>{item.nombre}</Text>
+        <View style={styles.contenido}>
+          <Card style={[styles.card, styles.resumen] as any}>
+            <StatTile label="Unidades" value={transportes.length} icon="bus" color={primary} />
+            <StatTile label="Asientos en total" value={lugares} icon="people" color={success} />
+          </Card>
 
-              <View style={styles.transporteInfoRow}>
-                <Text style={styles.transporteLabel}>Patente:</Text>
-                <Text style={styles.transporteValor}>{item.patente}</Text>
-              </View>
-              <View style={styles.transporteInfoRow}>
-                <Text style={styles.transporteLabel}>Marca:</Text>
-                <Text style={styles.transporteValor}>{item.marca}</Text>
-              </View>
-              <View style={styles.transporteInfoRow}>
-                <Text style={styles.transporteLabel}>Lugares:</Text>
-                <Text style={styles.transporteValor}>{item.cantLugares}</Text>
-              </View>
-
-              {esMostrador && (
-                <View style={styles.transporteBotones}>
-                  <TouchableOpacity
-                    style={styles.editButton}
-                    onPress={() => handleEditar(item.id)}
-                  >
-                    <Text style={styles.buttonText}>Editar</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={styles.deleteButton}
-                    onPress={() => handleEliminar(item.id)}
-                  >
-                    <Text style={styles.buttonText}>Eliminar</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
+          {cargando ? (
+            <ActivityIndicator size="large" color={primary} style={{ marginTop: 32 }} />
+          ) : error ? (
+            <View style={styles.centro}>
+              <EmptyState icon="cloud-offline-outline" title="Algo salió mal" description={error} />
+              <Button variant="primary" size="md" onPress={() => { setCargando(true); cargar(); }}>
+                Reintentar
+              </Button>
             </View>
+          ) : filtrados.length === 0 ? (
+            <EmptyState
+              icon="bus-outline"
+              title={busqueda ? "Sin resultados" : "Todavía no cargaste transportes"}
+              description={
+                busqueda
+                  ? "Probá con otra búsqueda."
+                  : esMostrador
+                    ? "Tocá “Nuevo transporte” para agregar tu primera unidad."
+                    : "Las unidades que cargue el mostrador van a aparecer acá."
+              }
+            />
+          ) : (
+            filtrados.map((t) => (
+              <Card key={t.id} padded={false} style={styles.card}>
+                <ListRow
+                  icon="bus"
+                  title={t.nombre}
+                  subtitle={[t.marca, t.patente].filter(Boolean).join(" · ")}
+                  right={String(t.cantLugares ?? "-")}
+                  rightSub="lugares"
+                  showChevron={false}
+                  last
+                />
+                {esMostrador && (
+                <ActionBar
+                  acciones={[
+                    {
+                      icon: "create-outline",
+                      label: "Editar",
+                      onPress: () => router.push({ pathname: "/pantallas/editarTransporte", params: { id: t.id } }),
+                    },
+                    { icon: "trash-outline", label: "Dar de baja", onPress: () => confirmarEliminar(t), peligro: true },
+                  ]}
+                />
+                )}
+              </Card>
+            ))
           )}
-        />
+        </View>
+      </ScrollView>
+
+      {esMostrador && (
+        <Fab label="Nuevo transporte" onPress={() => router.push({ pathname: "/pantallas/crearTransporte" })} />
       )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 16, backgroundColor: "#fff" },
-  agregarButton: {
-    backgroundColor: "#4c68d7",
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 5,
-    transform: [{ scale: 1 }],
-  },
-  agregarButtonText: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 16,
-    letterSpacing: 0.5,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "700",
-    color: "#34495e",
-    marginBottom: 14,
-    textAlign: "left",
-    borderBottomWidth: 2,
-    borderBottomColor: "#4c68d7",
-    paddingBottom: 6,
-  },
-
-  empty: { fontSize: 16, color: "gray", textAlign: "center", marginTop: 20 },
-  card: {
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    backgroundColor: "#f0f0f0",
-  },
-  label: { fontSize: 14, fontWeight: "bold" },
-  value: { fontWeight: "normal" },
-  buttonContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 8,
-  },
-
-  editButton: {
-    backgroundColor: "#4c68d7",
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-
-  deleteButton: {
-    backgroundColor: "#F44336",
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  buttonText: { color: "#fff", fontWeight: "bold" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 8,
-    marginBottom: 12,
-  },
-
-  filtrosHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
-    marginTop: 10,
-  },
-
-  filaBotones: {
-    flexDirection: "row-reverse",
-    justifyContent: "flex-start",
-    gap: 8,
-    marginBottom: 12,
-  },
-
-  dateInputWeb: {
-    padding: 10,
-    width: "100%",
-    borderRadius: 8,
-    fontSize: 14,
-  },
-  limpiarFiltrosButton: {
-    backgroundColor: "#b2babb",
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  limpiarFiltrosText: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 14,
-  },
-  transporteCard: {
-    backgroundColor: "#fefefe",
-    borderRadius: 16,
-    padding: 10,
-    marginBottom: 16,
-    borderLeftWidth: 6,
-    borderLeftColor: "#4c68d7",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
-    elevation: 6,
-  },
-
-  transporteNombre: {
-    fontSize: 20,
-    fontWeight: "bold",
-    color: "#2c3e50",
-    marginBottom: 10,
-  },
-
-  transporteInfoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 4,
-  },
-
-  transporteLabel: {
-    fontSize: 15,
-    fontWeight: "600",
-    color: "#555",
-    marginRight: 6,
-  },
-
-  transporteValor: {
-    fontSize: 15,
-    color: "#1a1a1a",
-  },
-
-  transporteBotones: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    marginTop: 16,
-    gap: 12,
-  },
+  kicker: { fontSize: 13, fontWeight: "600", opacity: 0.9, marginBottom: 10 },
+  contenido: { marginTop: -38, paddingHorizontal: 16, gap: 12 },
+  card: { borderRadius: 16 },
+  resumen: { flexDirection: "row", gap: 12 },
+  centro: { alignItems: "center", gap: 12, paddingBottom: 24 },
 });
 
 export default ListarTransportes;

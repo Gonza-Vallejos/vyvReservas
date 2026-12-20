@@ -9,7 +9,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { AuthProvider } from "../context/AuthContext";
-import BackButton from "@/components/BackButton";
+import AppHeader from "@/components/AppHeader";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -78,7 +78,6 @@ export default function RootLayout() {
     "/pantallas/detalleViaje": "Detalle del viaje",
     "/pantallas/editarTransporte": "Modificar Transporte",
     "/pantallas/editarViaje": "Modificar Viaje",
-    "/pantallas/listarReservasPorViaje": "Reservas del Viaje",
     "/pantallas/modificarEmpresa": "Modificar Empresa",
     "/pantallas/modificarPasajero": "Modificar Pasajero",
     "/pantallas/modificarUsuario": "Modificar Usuario",
@@ -86,8 +85,18 @@ export default function RootLayout() {
     "/pantallas/pagoFallido": "Pago no completado",
     "/pantallas/realizarReserva": "Nueva reserva",
     "/pantallas/seleccionarAsientos": "Seleccionar asientos",
-    "/pantallas/ventaReserva": "Nueva venta",
-    "/pantallas/reportes/reportesLista": "Reportes",
+    "/pantallas/reportes/reportesLista": "Estadísticas",
+    "/pantallas/reportes/gananciaTotal": "Ganancia total",
+    "/pantallas/reportes/gananciaPorViaje": "Ganancia por viaje",
+    "/pantallas/reportes/viajesReservados": "Viajes más reservados",
+    "/pantallas/reportes/viajesTransportes": "Viajes por transporte",
+    "/pantallas/reportes/pasajerosEmpresa": "Pasajeros",
+    "/pantallas/reportes/clienteMasReservas": "Clientes que más reservan",
+    "/pantallas/reportes/clientesVentasConfirmadas": "Clientes con pagos",
+    "/pantallas/reportes/clientesVentasNoConfirmadas": "Reservas sin pagar",
+    "/pantallas/viajesChofer": "Viajes asignados",
+    "/pantallas/ventaReserva": "Registrar cobro",
+    "/pantallas/listarReservasPorViaje": "Reservas del viaje",
   };
 
   const tituloHeader = titulosPorRuta[pathname] || "V&V Reservas";
@@ -99,57 +108,21 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <SafeAreaView
-        style={[styles.safeArea, { backgroundColor: theme.background }]}
+        style={[styles.safeArea, { backgroundColor: theme.header }]}
         edges={["top", "left", "right"]}
       >
         <StatusBar
-          style={isDark ? "light" : "dark"}
+          style="light"
           backgroundColor="transparent"
         />
 
         <View style={[styles.background, { backgroundColor: theme.background }]}>
           {!esPrincipal && (
-            <>
-              <LinearGradient
-                colors={["#1e3a8a", "#2563eb"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={styles.header}
-              >
-                <View style={styles.side} />
-                <View style={styles.center}>
-                  <Animated.Text
-                    style={[styles.title, { opacity: fadeAnim }]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    allowFontScaling
-                  >
-                    {tituloHeader}
-                  </Animated.Text>
-                </View>
-                <View style={styles.side}>
-                  <Pressable
-                    onPress={() => router.push("/perfil")}
-                    style={styles.profileBtn}
-                    accessibilityLabel="Ir a mi perfil"
-                    accessibilityRole="button"
-                    hitSlop={8}
-                  >
-                    <Ionicons
-                      name="person-circle-outline"
-                      size={28}
-                      color="#fff"
-                    />
-                  </Pressable>
-                </View>
-              </LinearGradient>
-
-              {esPantallaSecundaria && (
-                <View style={styles.backFloating}>
-                  <BackButton />
-                </View>
-              )}
-            </>
+            <AppHeader
+              title={tituloHeader}
+              showBack={esPantallaSecundaria}
+              saludo={pathname === "/"}
+            />
           )}
           <View style={styles.content}>
             <Slot />

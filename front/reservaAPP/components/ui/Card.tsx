@@ -41,8 +41,7 @@ export default function Card({
   const variantStyles: Record<CardVariant, ViewStyle> = {
     elevated: {
       backgroundColor: surface,
-      borderColor: border,
-      borderWidth: 1,
+      borderWidth: 0,
       ...Shadows.sm,
     },
     outlined: {

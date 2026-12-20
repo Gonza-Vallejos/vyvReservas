@@ -24,6 +24,7 @@ import {
   Body,
   Caption,
   FadeInView,
+  AuthLayout,
 } from "@/components/ui";
 import { Spacing, Radii } from "@/constants/Spacing";
 
@@ -122,15 +123,8 @@ export default function LoginScreen({
     if (errorMensaje) setErrorMensaje("");
   };
 
-  const renderForm = () => (
-    <Card variant="elevated" style={styles.cardContainer}>
-      <Title align="center" style={styles.cardTitle}>
-        Iniciar sesión
-      </Title>
-      <Caption align="center" color="textMuted" style={styles.cardSubtitle}>
-        Ingresá con tus credenciales para continuar
-      </Caption>
-
+  return (
+    <AuthLayout titulo="Iniciar sesión" subtitulo="Ingresá con tu usuario o email">
       {errorMensaje ? (
         <FeedbackBanner
           type="error"
@@ -168,11 +162,12 @@ export default function LoginScreen({
       ) : null}
 
       <InputField
-        label="Usuario o Email"
+        label="Usuario o email"
         icon="person-outline"
         placeholder="ej: usuario@ejemplo.com"
         autoCapitalize="none"
         autoCorrect={false}
+        autoComplete="username"
         value={usuario}
         onChangeText={handleUsuarioChange}
         returnKeyType="next"
@@ -186,6 +181,7 @@ export default function LoginScreen({
         icon="lock-closed-outline"
         placeholder="••••••••"
         isPassword
+        autoComplete="password"
         value={contrasenia}
         onChangeText={handlePasswordChange}
         onSubmitEditing={handleLogin}
@@ -193,97 +189,38 @@ export default function LoginScreen({
         required
       />
 
-      <Button
-        variant="primary"
-        size="lg"
-        fullWidth
-        loading={loading}
-        onPress={handleLogin}
-        style={styles.submitButton}
+      <Pressable
+        onPress={() => router.push("/recuperarContrasenia")}
+        hitSlop={8}
+        style={styles.olvide}
+        accessibilityRole="link"
       >
+        <Text style={[styles.link, { color: colors.primary }]}>¿Olvidaste tu contraseña?</Text>
+      </Pressable>
+
+      <Button variant="primary" size="lg" fullWidth loading={loading} onPress={handleLogin}>
         Ingresar
       </Button>
 
-      <View style={styles.linksContainer}>
-        <Body align="center" color="textSecondary" style={styles.signupText}>
-          ¿No tenés cuenta?{" "}
-          <Text
-            style={[styles.linkHighlight, { color: colors.primary }]}
-            onPress={() => router.push("/registro")}
-          >
-            Registrarse
-          </Text>
-        </Body>
-
-        <Pressable
-          onPress={() => router.push("/recuperarContrasenia")}
-          hitSlop={8}
-          style={styles.forgotPasswordButton}
-        >
-          <Caption align="center" color="primary">
-            ¿Olvidaste tu contraseña?
-          </Caption>
-        </Pressable>
+      <View style={styles.separador}>
+        <View style={[styles.linea, { backgroundColor: colors.border }]} />
+        <Text style={[styles.separadorTexto, { color: colors.textMuted }]}>¿Primera vez?</Text>
+        <View style={[styles.linea, { backgroundColor: colors.border }]} />
       </View>
-    </Card>
-  );
 
-  return (
-    <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 40 : 0}
-    >
-      {Platform.OS === "web" ? (
-        <View style={styles.webWrapper}>
-          <FadeInView delay={0} duration={320} direction="none" style={styles.webBrandSide}>
-            <Image
-              source={require("../assets/images/bus-icon.png")}
-              style={[styles.webLogo, { tintColor: colors.primary }]}
-              resizeMode="contain"
-            />
-            <Title style={styles.webBrandTitle}>V&V Reservas</Title>
-            <Subtitle color="textSecondary" style={styles.webBrandSlogan}>
-              Tu plataforma de viajes y reservas interurbanas de minibús.
-            </Subtitle>
-          </FadeInView>
-          <FadeInView delay={100} duration={320} direction="up" style={styles.webFormSide}>
-            {renderForm()}
-          </FadeInView>
-        </View>
-      ) : (
-        <ScrollView
-          contentContainerStyle={styles.scrollWrapper}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
-          <FadeInView delay={0} duration={300} direction="down" style={styles.mobileHeader}>
-            <View
-              style={[
-                styles.iconBadge,
-                { backgroundColor: isDark ? colors.surfaceElevated : colors.primaryLight },
-              ]}
-            >
-              <Image
-                source={require("../assets/images/bus-icon.png")}
-                style={[styles.mobileLogo, { tintColor: colors.primary }]}
-                resizeMode="contain"
-              />
-            </View>
-            <Title style={styles.mobileTitle}>V&V Reservas</Title>
-            <Caption color="textMuted">Viajes y traslados seguros</Caption>
-          </FadeInView>
-
-          <FadeInView delay={90} duration={320} direction="up">
-            {renderForm()}
-          </FadeInView>
-        </ScrollView>
-      )}
-    </KeyboardAvoidingView>
+      <Button variant="secondary" size="lg" fullWidth onPress={() => router.push("/registro")}>
+        Crear una cuenta
+      </Button>
+    </AuthLayout>
   );
 }
 
 const styles = StyleSheet.create({
+  olvide: { alignSelf: "flex-end", marginTop: -4, marginBottom: 18, paddingVertical: 4 },
+  link: { fontSize: 14, fontWeight: "700" },
+  separador: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 20 },
+  linea: { flex: 1, height: StyleSheet.hairlineWidth },
+  separadorTexto: { fontSize: 13, fontWeight: "600" },
   container: {
     flex: 1,
   },

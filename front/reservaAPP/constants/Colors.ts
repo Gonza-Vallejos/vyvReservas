@@ -73,7 +73,9 @@ export const Colors = {
     textMuted: palette.slate500,
     textInverse: "#FFFFFF",
 
-    background: palette.slate50,
+    background: "#EEF2F7",
+    header: palette.primary600,
+    headerText: "#FFFFFF",
     surface: "#FFFFFF",
     surfaceElevated: palette.slate100,
     surfaceMuted: "#F8FAFC",
@@ -110,6 +112,8 @@ export const Colors = {
     textInverse: palette.slate900,
 
     background: "#0B1120", // Deep midnight slate
+    header: "#111C33",
+    headerText: "#FFFFFF",
     surface: palette.slate800,
     surfaceElevated: palette.slate700,
     surfaceMuted: "#0F172A",

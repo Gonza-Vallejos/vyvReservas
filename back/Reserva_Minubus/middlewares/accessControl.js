@@ -24,6 +24,7 @@ const STAFF_PROFILES = [PROFILES.EMPRESA, PROFILES.MOSTRADOR, PROFILES.CHOFER];
 const isAdmin = (user) => user?.perfil_id === PROFILES.ADMINISTRADOR;
 const isStaff = (user) => STAFF_PROFILES.includes(user?.perfil_id);
 const isCliente = (user) => user?.perfil_id === PROFILES.CLIENTE;
+const isChofer = (user) => user?.perfil_id === PROFILES.CHOFER;
 
 const toId = (value) => {
   const n = Number(value);
@@ -61,7 +62,18 @@ const infoReserva = async (reservaId) => {
   });
   if (!r) return { exists: false };
   const { empresaId } = await empresaIdDeViaje(r.viajes_id);
-  return { exists: true, usuarioId: r.usuarios_id, empresaId };
+  return { exists: true, usuarioId: r.usuarios_id, empresaId, viajeId: r.viajes_id };
+};
+
+/**
+ * ¿El viaje está asignado a este chofer? El viaje guarda `usuarioEmpresa_id`
+ * (la asociación chofer–empresa), que apunta al usuario chofer.
+ */
+const choferAsignadoAViaje = async (user, viajeId) => {
+  const v = await Viajes.findOne({ where: { id: viajeId }, attributes: ["id", "usuarioEmpresa_id"] });
+  if (!v?.usuarioEmpresa_id) return false;
+  const asoc = await UsuarioEmpresa.findOne({ where: { id: v.usuarioEmpresa_id } });
+  return !!asoc && Number(asoc.id_usuario) === Number(user.id);
 };
 
 const empresaIdDeUsuario = async (usuarioId) => {
@@ -128,13 +140,22 @@ const requireSameEmpresa = (param = "id") => (req, res, next) => {
   return sendError(res, "No tenés acceso a esta empresa", 403);
 };
 
-const requireReservaAccess = (getId = fromParam("id")) =>
+/**
+ * Opciones:
+ *  - choferSoloAsignados: un chofer solo accede si el viaje de la reserva está
+ *    asignado a él (no alcanza con que sea de su empresa).
+ */
+const requireReservaAccess = (getId = fromParam("id"), { choferSoloAsignados = false } = {}) =>
   guard(async (req) => {
     const id = toId(getId(req));
     if (!id) return { exists: false };
     const info = await infoReserva(id);
     if (!info.exists) return info;
-    return { exists: true, allowed: puedeAccederReserva(req.usuario, info) };
+    let allowed = puedeAccederReserva(req.usuario, info);
+    if (allowed && choferSoloAsignados && isChofer(req.usuario)) {
+      allowed = await choferAsignadoAViaje(req.usuario, info.viajeId);
+    }
+    return { exists: true, allowed };
   }, "Reserva");
 
 const requirePasajeroAccess = (param = "id") =>
@@ -148,14 +169,21 @@ const requirePasajeroAccess = (param = "id") =>
     return { exists: true, allowed: puedeAccederReserva(req.usuario, info) };
   }, "Pasajero");
 
-/** Viaje: staff solo de su empresa. Lectura de viajes es libre para clientes vía /disponibles. */
-const requireViajeAccess = (getId = fromParam("id")) =>
+/**
+ * Viaje: staff solo de su empresa. Lectura de viajes es libre para clientes vía /disponibles.
+ * Con `choferSoloAsignados`, un chofer solo accede a los viajes asignados a él.
+ */
+const requireViajeAccess = (getId = fromParam("id"), { choferSoloAsignados = false } = {}) =>
   guard(async (req) => {
     const id = toId(getId(req));
     if (!id) return { exists: false };
     const info = await empresaIdDeViaje(id);
     if (!info.exists) return info;
-    return { exists: true, allowed: isAdmin(req.usuario) || sameEmpresa(req.usuario, info.empresaId) };
+    let allowed = isAdmin(req.usuario) || sameEmpresa(req.usuario, info.empresaId);
+    if (allowed && choferSoloAsignados && isChofer(req.usuario)) {
+      allowed = await choferAsignadoAViaje(req.usuario, id);
+    }
+    return { exists: true, allowed };
   }, "Viaje");
 
 const requireTransporteAccess = (getId = fromParam("id")) =>
@@ -196,6 +224,7 @@ module.exports = {
   isAdmin,
   isStaff,
   isCliente,
+  isChofer,
   toId,
   sameEmpresa,
   empresaIdDeViaje,

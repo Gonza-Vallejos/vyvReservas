@@ -1,542 +1,319 @@
-import React, { useEffect, useMemo, useState } from "react";
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  Platform,
-  ScrollView,
-} from "react-native";
+import React, { useCallback, useMemo, useState } from "react";
+import { View, Text, StyleSheet, ScrollView, RefreshControl, ActivityIndicator, Pressable } from "react-native";
+import { Redirect, useFocusEffect } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { obtenerReservasPorEmpresa } from "../../services/reservaService";
 import { useAuth } from "@/context/AuthContext";
-import { Redirect, useRouter } from "expo-router";
-import DateTimePicker from "@react-native-community/datetimepicker";
-import { useFocusEffect } from "@react-navigation/native";
-import { useCallback } from "react";
-import Feather from "react-native-vector-icons/Feather";
-import { useAsyncData } from "@/hooks/useAsyncData";
-import ScreenContainer from "@/components/ui/ScreenContainer";
+import { useThemeColor } from "@/components/Themed";
+import HeaderBand from "@/components/ui/HeaderBand";
+import SearchBar from "@/components/ui/SearchBar";
+import ChipGroup from "@/components/ui/ChipGroup";
+import DateRangeFilter from "@/components/ui/DateRangeFilter";
 import Card from "@/components/ui/Card";
 import Badge from "@/components/ui/Badge";
+import EmptyState from "@/components/ui/EmptyState";
+import Button from "@/components/ui/Button";
 import { formatDate, formatTime } from "@/utils/dateFormatter";
-
-interface Empresa {
-  id: number;
-  nombre: string;
-}
-
-interface MedioTransporte {
-  id: number;
-  nombre: string;
-  patente: string;
-  marca: string;
-  cantLugares: number;
-  Empresa: Empresa;
-}
-
-interface Viaje {
-  id: number;
-  origenLocalidad: string;
-  destinoLocalidad: string;
-  horarioSalida: string;
-  fechaViaje: string;
-  precio: number;
-  MedioTransporte: MedioTransporte;
-}
+import { agruparPorDia, claveViaje, diaDe, etiquetaDia, formatPrecio, hoyISO } from "@/utils/fechas";
 
 interface Pasajero {
-  nombre: string;
-  apellido: string;
-  dni: number;
-  ubicacionOrigen: string;
-  ubicacionDestino: string;
-}
-
-interface Usuario {
-  id: number;
-  nombre: string;
-  apellido: string;
-  email: string;
+  id?: number;
+  nombre?: string;
+  apellido?: string;
+  dni?: number | string;
+  ubicacionOrigen?: string;
+  ubicacionDestino?: string;
+  numeroAsiento?: number;
 }
 
 interface Reserva {
   id: number;
   fechaReserva: string;
-  usuarios_id: number;
   viajes_id: number;
-  Viaje: Viaje;
-  Pasajeros: Pasajero[];
-  Usuario: Usuario;
+  pagado?: boolean;
+  Viaje?: {
+    origenLocalidad?: string;
+    destinoLocalidad?: string;
+    fechaViaje?: string;
+    horarioSalida?: string;
+    precio?: number;
+    MedioTransporte?: { nombre?: string; patente?: string; marca?: string; cantLugares?: number; Empresa?: { nombre?: string } };
+  };
+  Pasajeros?: Pasajero[];
+  Usuario?: { nombre?: string; apellido?: string; email?: string; telefono?: string };
 }
 
-const SECTIONS = [
-  "usuario",
-  "pasajeros",
-  "viaje",
-  "transporte",
-] as const;
-
-type Section = (typeof SECTIONS)[number];
+type Vista = "proximas" | "sinPagar" | "pasadas" | "todas";
 
 const ListarReservas = () => {
   const { userInfo } = useAuth();
 
-  if (
-    !userInfo ||
-    !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)
-  ) {
+  if (!userInfo || !["usuarioEmpresa", "usuarioMostrador"].includes(userInfo.perfil)) {
     return <Redirect href="/(tabs)" />;
   }
   return <ListarReservasContenido />;
 };
 
+const nombreCliente = (r: Reserva) =>
+  [r.Usuario?.nombre, r.Usuario?.apellido].filter(Boolean).join(" ") || "Venta en mostrador";
+
 const ListarReservasContenido = () => {
-  const [expanded, setExpanded] = useState<Record<number, Record<Section, boolean>>>({});
-  const [busqueda, setBusqueda] = useState("");
-  const [fechaDesde, setFechaDesde] = useState<Date | null>(null);
-  const [fechaHasta, setFechaHasta] = useState<Date | null>(null);
-  const [showPickerDesde, setShowPickerDesde] = useState(false);
-  const [showPickerHasta, setShowPickerHasta] = useState(false);
-
   const { userInfo } = useAuth();
-  const router = useRouter();
+  const background = useThemeColor({}, "background");
+  const headerText = useThemeColor({}, "headerText");
+  const text = useThemeColor({}, "text");
+  const textSecondary = useThemeColor({}, "textSecondary");
+  const textMuted = useThemeColor({}, "textMuted");
+  const primary = useThemeColor({}, "primary");
+  const border = useThemeColor({}, "borderSubtle");
+  const surfaceElevated = useThemeColor({}, "surfaceElevated");
 
+  const [reservas, setReservas] = useState<Reserva[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [refrescando, setRefrescando] = useState(false);
+  const [error, setError] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [vista, setVista] = useState<Vista>("proximas");
+  const [rango, setRango] = useState<{ desde: string | null; hasta: string | null }>({ desde: null, hasta: null });
+  const [abierta, setAbierta] = useState<number | null>(null);
 
-  const fetchReservas = useCallback(
-    () => obtenerReservasPorEmpresa(userInfo?.empresa_id),
-    [userInfo?.empresa_id]
-  );
-
-  const { data: reservasData, loading, error, refetch } = useAsyncData<Reserva[]>({
-    fetchFn: fetchReservas,
-    dependencies: [userInfo?.empresa_id],
-  });
-  const reservas = Array.isArray(reservasData) ? reservasData : [];
+  const cargar = useCallback(async () => {
+    if (!userInfo?.empresa_id) {
+      setError("No se pudo obtener la empresa de tu usuario.");
+      setCargando(false);
+      return;
+    }
+    try {
+      setError("");
+      const data = await obtenerReservasPorEmpresa(userInfo.empresa_id);
+      setReservas(Array.isArray(data) ? data : []);
+    } catch {
+      setError("No pudimos cargar las reservas. Revisá tu conexión.");
+    } finally {
+      setCargando(false);
+      setRefrescando(false);
+    }
+  }, [userInfo?.empresa_id]);
 
   useFocusEffect(
     useCallback(() => {
-      setBusqueda("");
-      setFechaDesde(null);
-      setFechaHasta(null);
-    }, [])
+      cargar();
+    }, [cargar])
   );
 
-  const hayFiltrosActivos =
-    busqueda !== "" || fechaDesde !== null || fechaHasta !== null;
+  const hoy = hoyISO();
 
-  const limpiarFiltros = () => {
-    setBusqueda("");
-    setFechaDesde(null);
-    setFechaHasta(null);
-  };
-
-  const toggleSection = (reservaId: number, section: Section) => {
-    setExpanded((prev) => ({
-      ...prev,
-      [reservaId]: {
-        ...prev[reservaId],
-        [section]: !prev[reservaId]?.[section],
-      },
-    }));
-  };
-
-
-  const reservasFiltradas = useMemo(() => {
-    const texto = busqueda.toLowerCase();
-    return reservas.filter((reserva) => {
-      const textoCoincide =
-        reserva.id.toString().includes(texto) ||
-        formatDate(reserva.fechaReserva).toLowerCase().includes(texto) ||
-        formatDate(reserva.Viaje?.fechaViaje).toLowerCase().includes(texto) ||
-        (reserva.Viaje?.origenLocalidad ?? "").toLowerCase().includes(texto) ||
-        (reserva.Viaje?.destinoLocalidad ?? "").toLowerCase().includes(texto) ||
-        (reserva.Usuario?.nombre ?? "").toLowerCase().includes(texto) ||
-        (reserva.Usuario?.apellido ?? "").toLowerCase().includes(texto) ||
-        (reserva.Viaje?.MedioTransporte?.nombre ?? "").toLowerCase().includes(texto) ||
-        (reserva.Viaje?.MedioTransporte?.patente ?? "").toLowerCase().includes(texto) ||
-        reserva.Pasajeros?.some(
-          (pasajero) =>
-            (pasajero.nombre ?? "").toLowerCase().includes(texto) ||
-            (pasajero.apellido ?? "").toLowerCase().includes(texto) ||
-            String(pasajero.dni ?? "").toLowerCase().includes(texto)
-        );
-
-      if (!textoCoincide) return false;
-
-      const fechaReservaDate = new Date(reserva.fechaReserva);
-      if (fechaDesde && fechaReservaDate < fechaDesde) return false;
-      if (fechaHasta && fechaReservaDate > fechaHasta) return false;
-
-      return true;
+  const filtradas = useMemo(() => {
+    const texto = busqueda.trim().toLowerCase();
+    return reservas.filter((r) => {
+      const dia = diaDe(r.Viaje);
+      if (vista === "proximas" && dia < hoy) return false;
+      if (vista === "pasadas" && dia >= hoy) return false;
+      if (vista === "sinPagar" && (r.pagado || dia < hoy)) return false;
+      if (rango.desde && dia < rango.desde) return false;
+      if (rango.hasta && dia > rango.hasta) return false;
+      if (!texto) return true;
+      const campos = [
+        String(r.id),
+        nombreCliente(r),
+        r.Usuario?.email,
+        r.Viaje?.origenLocalidad,
+        r.Viaje?.destinoLocalidad,
+        formatDate(r.Viaje?.fechaViaje),
+        r.Viaje?.MedioTransporte?.nombre,
+        r.Viaje?.MedioTransporte?.patente,
+        ...(r.Pasajeros ?? []).flatMap((p) => [p.nombre, p.apellido, String(p.dni ?? "")]),
+      ];
+      return campos.some((c) => String(c ?? "").toLowerCase().includes(texto));
     });
-  }, [reservas, busqueda, fechaDesde, fechaHasta]);
+  }, [reservas, busqueda, vista, rango, hoy]);
 
-  const renderSectionHeader = (
-    reservaId: number,
-    section: Section,
-    label: string
-  ) => (
-    <TouchableOpacity
-      onPress={() => toggleSection(reservaId, section)}
-      style={styles.sectionHeader}
-    >
-      <Text style={styles.subTitle}>{label}</Text>
-      <Feather
-        name={expanded[reservaId]?.[section] ? "chevron-up" : "chevron-down"}
-        size={20}
-        color="#4c68d7"
-      />
-    </TouchableOpacity>
-  );
+  const grupos = useMemo(() => {
+    const lista = [...filtradas].sort((a, b) => claveViaje(a.Viaje).localeCompare(claveViaje(b.Viaje)));
+    if (vista === "pasadas") lista.reverse();
+    return agruparPorDia(lista, (r) => diaDe(r.Viaje));
+  }, [filtradas, vista]);
 
-  const renderReserva = ({ item }: { item: Reserva }) => (
-    <Card style={styles.card}>
-      <Text style={styles.label}>
-        N.° Reserva: <Text style={styles.value}>{item.id}</Text>
-      </Text>
-      <Text style={styles.label}>
-        Fecha Reserva:{" "}
-        <Text style={styles.value}>{formatDate(item.fechaReserva)}</Text>
-      </Text>
+  const cuenta = useMemo(() => {
+    const proximas = reservas.filter((r) => diaDe(r.Viaje) >= hoy);
+    return {
+      proximas: proximas.length,
+      sinPagar: proximas.filter((r) => !r.pagado).length,
+      pasadas: reservas.length - proximas.length,
+    };
+  }, [reservas, hoy]);
 
-      {renderSectionHeader(item.id, "usuario", "Datos del Usuario")}
-      {expanded[item.id]?.usuario && (
-        <View style={styles.details}>
-          <Text style={styles.label}>
-            Nombre:{" "}
-            <Text style={styles.value}>
-              {item.Usuario?.nombre} {item.Usuario?.apellido}
+  const Detalle = ({ icon, label, value }: { icon: any; label: string; value?: string | number }) =>
+    value === undefined || value === null || value === "" ? null : (
+      <View style={styles.detalleFila}>
+        <Ionicons name={icon} size={15} color={textMuted} />
+        <Text style={[styles.detalleLabel, { color: textMuted }]}>{label}</Text>
+        <Text style={[styles.detalleValor, { color: text }]} numberOfLines={2}>
+          {value}
+        </Text>
+      </View>
+    );
+
+  const renderReserva = (r: Reserva) => {
+    const abiertaEsta = abierta === r.id;
+    const pasajeros = r.Pasajeros ?? [];
+    const t = r.Viaje?.MedioTransporte;
+    return (
+      <Card key={r.id} padded={false} style={styles.card}>
+        <Pressable
+          onPress={() => setAbierta(abiertaEsta ? null : r.id)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: abiertaEsta }}
+          accessibilityLabel={`Reserva ${r.id} de ${nombreCliente(r)}`}
+          style={({ pressed }) => [styles.cabecera, pressed && { backgroundColor: surfaceElevated }]}
+        >
+          <View style={[styles.avatar, { backgroundColor: `${primary}1A` }]}>
+            <Text style={[styles.avatarTexto, { color: primary }]}>{pasajeros.length || 1}</Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[styles.titulo, { color: text }]} numberOfLines={1}>
+              {nombreCliente(r)}
             </Text>
-          </Text>
-          <Text style={styles.label}>
-            Email: <Text style={styles.value}>{item.Usuario?.email}</Text>
-          </Text>
-        </View>
-      )}
-
-      {renderSectionHeader(item.id, "pasajeros", "Datos de Pasajeros")}
-      {expanded[item.id]?.pasajeros && item.Pasajeros?.length > 0 && (
-        <View style={styles.details}>
-          {(item.Pasajeros ?? []).map((pasajero, index) => (
-            <View key={index} style={{ marginBottom: 8 }}>
-              <Text style={styles.label}>
-                Nombre:{" "}
-                <Text style={styles.value}>
-                  {pasajero.nombre} {pasajero.apellido}
-                </Text>
-              </Text>
-              <Text style={styles.label}>
-                DNI: <Text style={styles.value}>{pasajero.dni}</Text>
-              </Text>
-              <Text style={styles.label}>
-                Origen:{" "}
-                <Text style={styles.value}>{pasajero.ubicacionOrigen}</Text>
-              </Text>
-              <Text style={styles.label}>
-                Destino:{" "}
-                <Text style={styles.value}>{pasajero.ubicacionDestino}</Text>
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
-      {expanded[item.id]?.pasajeros && !item.Pasajeros?.length && (
-        <Text style={styles.details}>No hay pasajeros para esta reserva.</Text>
-      )}
-
-      {renderSectionHeader(item.id, "viaje", "Datos del Viaje")}
-      {expanded[item.id]?.viaje && (
-        <View style={styles.details}>
-          <Text style={styles.label}>
-            Origen:{" "}
-            <Text style={styles.value}>{item.Viaje?.origenLocalidad}</Text>
-          </Text>
-          <Text style={styles.label}>
-            Destino:{" "}
-            <Text style={styles.value}>{item.Viaje?.destinoLocalidad}</Text>
-          </Text>
-          <Text style={styles.label}>
-            Fecha Viaje:{" "}
-            <Text style={styles.value}>{formatDate(item.Viaje?.fechaViaje)}</Text>
-          </Text>
-          <Text style={styles.label}>
-            Horario Salida:{" "}
-            <Text style={styles.value}>{formatTime(item.Viaje?.horarioSalida)}</Text>
-          </Text>
-          <Text style={styles.label}>
-            Precio:{" "}
-            <Text style={styles.value}>
-              ${Number(item.Viaje?.precio ?? 0).toLocaleString("es-AR", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
+            <Text style={[styles.subtitulo, { color: textSecondary }]} numberOfLines={1}>
+              {r.Viaje?.origenLocalidad} → {r.Viaje?.destinoLocalidad} · {formatTime(r.Viaje?.horarioSalida)} hs
             </Text>
-          </Text>
-        </View>
-      )}
+            <Text style={[styles.meta, { color: textMuted }]} numberOfLines={1}>
+              Reserva #{r.id} · {pasajeros.length} pasajero{pasajeros.length === 1 ? "" : "s"}
+            </Text>
+          </View>
+          <View style={{ alignItems: "flex-end", gap: 6 }}>
+            <Badge variant={r.pagado ? "success" : "warning"} size="sm">
+              {r.pagado ? "Pagada" : "Sin pagar"}
+            </Badge>
+            <Ionicons name={abiertaEsta ? "chevron-up" : "chevron-down"} size={18} color={textMuted} />
+          </View>
+        </Pressable>
 
-      {renderSectionHeader(item.id, "transporte", "Datos del Transporte")}
-      {expanded[item.id]?.transporte && (
-        <View style={styles.details}>
-          <Text style={styles.label}>
-            Nombre:{" "}
-            <Text style={styles.value}>{item.Viaje?.MedioTransporte?.nombre}</Text>
-          </Text>
-          <Text style={styles.label}>
-            Patente:{" "}
-            <Text style={styles.value}>{item.Viaje?.MedioTransporte?.patente}</Text>
-          </Text>
-          <Text style={styles.label}>
-            Marca:{" "}
-            <Text style={styles.value}>{item.Viaje?.MedioTransporte?.marca}</Text>
-          </Text>
-          <Text style={styles.label}>
-            Lugares:{" "}
-            <Text style={styles.value}>{item.Viaje?.MedioTransporte?.cantLugares}</Text>
-          </Text>
-        </View>
-      )}
-    </Card>
-  );
+        {abiertaEsta && (
+          <View style={[styles.detalle, { borderTopColor: border }]}>
+            <Text style={[styles.seccion, { color: textSecondary }]}>Pasajeros</Text>
+            {pasajeros.length === 0 ? (
+              <Text style={[styles.vacio, { color: textMuted }]}>Esta reserva no tiene pasajeros activos.</Text>
+            ) : (
+              pasajeros.map((p, i) => (
+                <View key={p.id ?? i} style={[styles.pasajero, { backgroundColor: surfaceElevated }]}>
+                  <Text style={[styles.pasajeroNombre, { color: text }]}>
+                    {p.nombre} {p.apellido}
+                    {p.numeroAsiento ? `  ·  Asiento ${p.numeroAsiento}` : ""}
+                  </Text>
+                  <Detalle icon="card-outline" label="DNI" value={p.dni} />
+                  <Detalle icon="arrow-up-circle-outline" label="Sube en" value={p.ubicacionOrigen} />
+                  <Detalle icon="arrow-down-circle-outline" label="Baja en" value={p.ubicacionDestino} />
+                </View>
+              ))
+            )}
 
-  const header = (
-    <>
-      <View style={styles.filaBotones}>
-        {hayFiltrosActivos && (
-          <TouchableOpacity
-            onPress={limpiarFiltros}
-            style={styles.limpiarFiltrosButton}
-          >
-            <Text style={styles.limpiarFiltrosText}>Limpiar filtros</Text>
-          </TouchableOpacity>
+            <Text style={[styles.seccion, { color: textSecondary }]}>Contacto</Text>
+            <Detalle icon="person-outline" label="Cliente" value={nombreCliente(r)} />
+            <Detalle icon="mail-outline" label="Email" value={r.Usuario?.email} />
+            <Detalle icon="call-outline" label="Teléfono" value={r.Usuario?.telefono} />
+
+            <Text style={[styles.seccion, { color: textSecondary }]}>Viaje</Text>
+            <Detalle icon="calendar-outline" label="Fecha" value={`${formatDate(r.Viaje?.fechaViaje)} · ${formatTime(r.Viaje?.horarioSalida)} hs`} />
+            <Detalle icon="pricetag-outline" label="Precio" value={`${formatPrecio(r.Viaje?.precio)} por pasajero`} />
+            <Detalle icon="bus-outline" label="Transporte" value={[t?.nombre, t?.marca, t?.patente].filter(Boolean).join(" · ")} />
+            <Detalle icon="time-outline" label="Reservada" value={formatDate(r.fechaReserva)} />
+          </View>
         )}
-      </View>
+      </Card>
+    );
+  };
 
-      <Text style={styles.title}>
-        {reservas.length > 0 ? reservas[0].Viaje?.MedioTransporte?.Empresa?.nombre ?? "" : ""} - Reservas
-      </Text>
-
-      <TextInput
-        style={styles.input}
-        placeholder="Buscar por fecha, origen, destino, usuario, transporte..."
-        placeholderTextColor="#888"
-        value={busqueda}
-        onChangeText={setBusqueda}
-      />
-
-      <View style={styles.fechaRow}>
-        <View style={{ flex: 1, marginRight: 8 }}>
-          {Platform.OS === "web" ? (
-            <>
-              <Text style={styles.fechaLabel}>Fecha Desde:</Text>
-              <input
-                type="date"
-                value={fechaDesde ? fechaDesde.toISOString().split("T")[0] : ""}
-                onChange={(e) => setFechaDesde(new Date(e.target.value))}
-                style={styles.dateInputWeb}
-              />
-            </>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={styles.fechaButton}
-                onPress={() => setShowPickerDesde(true)}
-              >
-                <Text style={styles.fechaButtonText}>
-                  {fechaDesde ? formatDate(fechaDesde.toISOString()) : "Fecha desde"}
-                </Text>
-              </TouchableOpacity>
-              {showPickerDesde && (
-                <DateTimePicker
-                  value={fechaDesde || new Date()}
-                  mode="date"
-                  display="default"
-                  onChange={(_event, selectedDate) => {
-                    setShowPickerDesde(false);
-                    if (selectedDate) setFechaDesde(selectedDate);
-                  }}
-                />
-              )}
-            </>
-          )}
-        </View>
-
-        <View style={{ flex: 1, marginLeft: 8 }}>
-          {Platform.OS === "web" ? (
-            <>
-              <Text style={styles.fechaLabel}>Fecha Hasta:</Text>
-              <input
-                type="date"
-                value={fechaHasta ? fechaHasta.toISOString().split("T")[0] : ""}
-                onChange={(e) => setFechaHasta(new Date(e.target.value))}
-                style={styles.dateInputWeb}
-              />
-            </>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={styles.fechaButton}
-                onPress={() => setShowPickerHasta(true)}
-              >
-                <Text style={styles.fechaButtonText}>
-                  {fechaHasta ? formatDate(fechaHasta.toISOString()) : "Fecha hasta"}
-                </Text>
-              </TouchableOpacity>
-              {showPickerHasta && (
-                <DateTimePicker
-                  value={fechaHasta || new Date()}
-                  mode="date"
-                  display="default"
-                  onChange={(_event, selectedDate) => {
-                    setShowPickerHasta(false);
-                    if (selectedDate) setFechaHasta(selectedDate);
-                  }}
-                />
-              )}
-            </>
-          )}
-        </View>
-      </View>
-    </>
-  );
+  const hayFiltro = !!(busqueda || rango.desde || rango.hasta);
 
   return (
-    <ScreenContainer
-      loading={loading}
-      error={error}
-      onRetry={refetch}
-      refreshing={loading}
-      onRefresh={refetch}
-      contentContainerStyle={styles.container}
-    >
-      {header}
-
-      {reservasFiltradas.length === 0 ? (
-        <Text style={styles.empty}>No hay reservas que coincidan con el filtro.</Text>
-      ) : (
-        <FlatList
-          data={reservasFiltradas}
-          keyExtractor={(item) => item.id.toString()}
-          renderItem={renderReserva}
-          scrollEnabled={false}
+    <ScrollView
+      style={{ flex: 1, backgroundColor: background }}
+      contentContainerStyle={{ paddingBottom: 32 }}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        <RefreshControl
+          refreshing={refrescando}
+          onRefresh={() => {
+            setRefrescando(true);
+            cargar();
+          }}
+          colors={[primary]}
+          tintColor={headerText}
         />
+      }
+    >
+      <HeaderBand>
+        <SearchBar value={busqueda} onChangeText={setBusqueda} placeholder="Buscar cliente, pasajero, DNI o ciudad" onHeader />
+      </HeaderBand>
+
+      <View style={styles.filtros}>
+        <ChipGroup<Vista>
+          value={vista}
+          onChange={setVista}
+          options={[
+            { key: "proximas", label: "Próximas", count: cuenta.proximas },
+            { key: "sinPagar", label: "Sin pagar", count: cuenta.sinPagar },
+            { key: "pasadas", label: "Pasadas", count: cuenta.pasadas },
+            { key: "todas", label: "Todas" },
+          ]}
+        />
+        <DateRangeFilter desde={rango.desde} hasta={rango.hasta} onChange={setRango} />
+      </View>
+
+      {cargando ? (
+        <ActivityIndicator size="large" color={primary} style={{ marginTop: 48 }} />
+      ) : error ? (
+        <View style={styles.centro}>
+          <EmptyState icon="cloud-offline-outline" title="Algo salió mal" description={error} />
+          <Button variant="primary" size="md" onPress={() => { setCargando(true); cargar(); }}>
+            Reintentar
+          </Button>
+        </View>
+      ) : grupos.length === 0 ? (
+        <EmptyState
+          icon="ticket-outline"
+          title={hayFiltro ? "Sin resultados" : vista === "sinPagar" ? "Todo cobrado" : "No hay reservas"}
+          description={
+            hayFiltro
+              ? "Probá con otra búsqueda o quitá el filtro de fechas."
+              : vista === "sinPagar"
+                ? "No hay reservas próximas pendientes de pago."
+                : "Cuando tus clientes reserven, las vas a ver acá."
+          }
+        />
+      ) : (
+        grupos.map((g) => (
+          <View key={g.dia} style={styles.grupo}>
+            <Text style={[styles.dia, { color: textSecondary }]}>{etiquetaDia(g.dia)}</Text>
+            {g.items.map(renderReserva)}
+          </View>
+        ))
       )}
-    </ScreenContainer>
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { padding: 16, paddingBottom: 32 },
-  card: {
-    marginBottom: 20,
-    borderLeftWidth: 6,
-    borderLeftColor: "#4c68d7",
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: "600",
-    marginBottom: 2,
-  },
-  value: {
-    fontWeight: "normal",
-  },
-  subTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#4c68d7",
-    textDecorationLine: "underline",
-  },
-  details: {
-    backgroundColor: "#f4f6f8",
-    padding: 10,
-    borderRadius: 12,
-    marginBottom: 10,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "700",
-    color: "#34495e",
-    marginBottom: 14,
-    textAlign: "left",
-    borderBottomWidth: 2,
-    borderBottomColor: "#4c68d7",
-    paddingBottom: 6,
-  },
-  empty: { fontSize: 16, color: "gray", textAlign: "center", marginTop: 20 },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 8,
-    marginBottom: 12,
-  },
-  limpiarFiltrosText: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 14,
-  },
-  filaBotones: {
-    flexDirection: "row-reverse",
-    justifyContent: "flex-start",
-    gap: 8,
-    marginBottom: 12,
-  },
-  fechaButton: {
-    backgroundColor: "#4c68d7",
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: -8,
-  },
-  fechaButtonText: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 14,
-  },
-  fechaLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    marginBottom: 4,
-    color: "#333",
-  },
-  dateInputWeb: {
-    width: "100%",
-    padding: 8,
-    fontSize: 16,
-    borderColor: "#ccc",
-    borderWidth: 1,
-    borderRadius: 5,
-    backgroundColor: "#fff",
-    boxSizing: "border-box",
-  },
-  limpiarFiltrosButton: {
-    backgroundColor: "#b2babb",
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    backgroundColor: "#eaf0fa",
-    borderRadius: 10,
-    marginTop: 12,
-    marginBottom: 6,
-  },
-  fechaRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 23,
-  },
+  filtros: { paddingHorizontal: 16, paddingTop: 14, gap: 10 },
+  grupo: { paddingHorizontal: 16, marginTop: 18, gap: 10 },
+  dia: { fontSize: 13, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.6, marginLeft: 4 },
+  card: { borderRadius: 16 },
+  cabecera: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  avatarTexto: { fontSize: 16, fontWeight: "900" },
+  titulo: { fontSize: 15, fontWeight: "800" },
+  subtitulo: { fontSize: 13, fontWeight: "500", marginTop: 2 },
+  meta: { fontSize: 12, fontWeight: "500", marginTop: 2 },
+  detalle: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingBottom: 14 },
+  seccion: { fontSize: 12, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.6, marginTop: 14, marginBottom: 6 },
+  pasajero: { borderRadius: 12, padding: 10, marginBottom: 8 },
+  pasajeroNombre: { fontSize: 14, fontWeight: "800", marginBottom: 4 },
+  detalleFila: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 3 },
+  detalleLabel: { fontSize: 13, fontWeight: "600", width: 78 },
+  detalleValor: { flex: 1, fontSize: 13, fontWeight: "600" },
+  vacio: { fontSize: 13, fontWeight: "500" },
+  centro: { alignItems: "center", gap: 12, paddingBottom: 24 },
 });
 
 export default ListarReservas;

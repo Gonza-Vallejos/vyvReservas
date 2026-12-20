@@ -1,139 +1,102 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  StyleSheet,
-  TouchableOpacity,
-  Alert,
-  ActivityIndicator,
-} from "react-native";
+import React, { useState } from "react";
+import { Alert, Platform, Text, StyleSheet } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
-import { crearVenta } from "../../services/ventaService";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "@/context/AuthContext";
+import { useThemeColor } from "@/components/Themed";
+import { Button, ChipGroup, FeedbackBanner, FormScreen, FormSection, InputField } from "@/components/ui";
+import { crearVenta } from "@/services/ventaService";
 
-export default function CrearVenta() {
-  const { id } = useLocalSearchParams();
-  const [formaPago, setFormaPago] = useState("");
-  const [descuento, setDescuento] = useState("0");
+type Forma = "Efectivo" | "Transferencia" | "Tarjeta de débito" | "Tarjeta de crédito" | "Otra";
+const FORMAS: Forma[] = ["Efectivo", "Transferencia", "Tarjeta de débito", "Tarjeta de crédito", "Otra"];
+
+const avisar = (titulo: string, mensaje?: string) =>
+  Platform.OS === "web" ? window.alert(mensaje ? `${titulo}\n${mensaje}` : titulo) : Alert.alert(titulo, mensaje);
+
+export default function VentaReserva() {
+  const { isLoading, userInfo } = useAuth();
+  if (isLoading) return null;
+  if (!userInfo) return <Redirect href="/login" />;
+  if (!["usuarioChofer", "usuarioMostrador"].includes(userInfo.perfil)) return <Redirect href="/(tabs)" />;
+  return <VentaReservaContenido />;
+}
+
+function VentaReservaContenido() {
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { isLoading, logout, userInfo } = useAuth();
+  const textSecondary = useThemeColor({}, "textSecondary");
+  const [forma, setForma] = useState<Forma>("Efectivo");
+  const [otra, setOtra] = useState("");
+  const [errorOtra, setErrorOtra] = useState("");
+  const [errorApi, setErrorApi] = useState("");
+  const [guardando, setGuardando] = useState(false);
 
-  useEffect(() => {
-    if (!isLoading) {
-      if (!userInfo) {
-        router.replace("/login");
-      } else if (
-        userInfo.perfil !== "usuarioChofer" &&
-        userInfo.perfil !== "usuarioMostrador"
-      ) {
-        router.replace("/(tabs)");
-      }
+  const guardar = async () => {
+    setErrorApi("");
+    const formaPago = forma === "Otra" ? otra.trim() : forma;
+    if (!formaPago) {
+      setErrorOtra("Indicá la forma de pago");
+      return;
     }
-  }, [isLoading, userInfo]);
-
-  if (isLoading || !userInfo) {
-    return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#007AFF" />
-      </View>
-    );
-  }
-  const guardarVenta = async () => {
+    setGuardando(true);
     try {
-      if (!formaPago.trim()) {
-        Alert.alert("Campo requerido", "Indicá la forma de pago");
-        return;
-      }
-
-      // Cantidad de pasajes, subtotal, fecha y hora los calcula el servidor.
-      const ventaData = {
-        reservaId: Number(id),
-        formaPago: formaPago.trim(),
-        descuento: Number(descuento) || 0,
-      };
-
-      await crearVenta(ventaData);
-      Alert.alert("Venta registrada", "La venta fue registrada correctamente");
-
-      if (userInfo?.perfil === "usuarioCliente") {
-        router.push({
-          pathname: "/pantallas/detalleVenta",
-          params: { id: id.toString() },
-        });
-      } else {
-        router.replace({ pathname: "/choferReserva" });
-      }
-    } catch (error: any) {
-      Alert.alert("Error", error?.response?.data?.message || "No se pudo registrar la venta");
+      // Cantidad de pasajes, total, fecha y hora los calcula el servidor.
+      await crearVenta({ reserva_id: Number(id), formaPago, descuento: 0 });
+      avisar("Cobro registrado", "La reserva quedó confirmada.");
+      if (router.canGoBack()) router.back();
+      else router.replace("/(tabs)/choferReserva");
+    } catch (err: any) {
+      const data = err?.response?.data;
+      setErrorApi(
+        err?.response?.status === 403
+          ? "Tu usuario no tiene permiso para registrar cobros."
+          : data?.errors?.[0]?.msg || data?.message || "No se pudo registrar el cobro. Intentá de nuevo."
+      );
+    } finally {
+      setGuardando(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.label}>Forma de pago:</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Ej: Efectivo, Tarjeta, Transferencia"
-        value={formaPago}
-        onChangeText={setFormaPago}
-      />
+    <FormScreen
+      footer={
+        <Button variant="primary" size="lg" fullWidth loading={guardando} onPress={guardar}>
+          Confirmar cobro
+        </Button>
+      }
+    >
+      {!!errorApi && <FeedbackBanner type="error" message={errorApi} onDismiss={() => setErrorApi("")} />}
 
-      <Text style={styles.label}>Descuento (%):</Text>
-      <TextInput
-        style={[styles.input, { backgroundColor: "#f0f0f0" }]}
-        value={descuento}
-        editable={false}
-      />
-
-      <TouchableOpacity style={styles.botonConfirmar} onPress={guardarVenta}>
-        <Text style={styles.botonTexto}>Confirmar Venta</Text>
-      </TouchableOpacity>
-    </View>
+      <FormSection titulo={`Reserva #${id}`} descripcion="El total se calcula solo según los pasajeros de la reserva.">
+        <Text style={[styles.label, { color: textSecondary }]}>¿Cómo pagó?</Text>
+        <ChipGroup<Forma>
+          value={forma}
+          onChange={(f) => {
+            setForma(f);
+            setErrorOtra("");
+          }}
+          options={FORMAS.map((f) => ({ key: f, label: f }))}
+        />
+        {forma === "Otra" && (
+          <InputField
+            label="Forma de pago"
+            icon="wallet-outline"
+            placeholder="Ej: Mercado Pago"
+            maxLength={50}
+            value={otra}
+            onChangeText={(v) => {
+              setOtra(v);
+              setErrorOtra("");
+            }}
+            error={errorOtra}
+            containerStyle={{ marginTop: 14 }}
+            required
+          />
+        )}
+      </FormSection>
+    </FormScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    padding: 20,
-    backgroundColor: "#fff",
-  },
-  title: {
-    fontWeight: "bold",
-    fontSize: 24,
-    marginBottom: 20,
-  },
-  label: {
-    fontSize: 16,
-    marginTop: 12,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 6,
-    padding: 10,
-    marginTop: 6,
-  },
-  botonConfirmar: {
-    marginTop: 24,
-    backgroundColor: "#28a745",
-    paddingVertical: 12,
-    paddingHorizontal: 30,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-    alignSelf: "center",
-  },
-  botonTexto: {
-    color: "#fff",
-    fontWeight: "bold",
-    fontSize: 16,
-    letterSpacing: 0.5,
-  },
+  label: { fontSize: 13, fontWeight: "700", marginBottom: 8 },
 });

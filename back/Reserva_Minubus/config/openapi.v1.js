@@ -84,7 +84,7 @@ const E = [
   ["get", "/viajes/{id}/asientos", "Mapa de asientos (datos de pasajeros solo para la empresa del viaje)", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Viajes", params: [idParam()] }],
   ["get", "/viajes/{id}/pasajeros", "Pasajeros del viaje", ["admin", "empresa", "mostrador", "chofer"], { tag: "Viajes", params: [idParam()] }],
   ["get", "/viajes/{id}/recorrido", "Recorrido del viaje: orden de subidas y bajadas más corto, con trazado", ["admin", "empresa", "mostrador", "chofer"], { tag: "Viajes", params: [idParam()], desc: "Tramo 1: subidas en el origen, terminando hacia el destino. Tramo 2: bajadas en el destino. Pasajeros con la misma dirección comparten parada. Las direcciones sin coordenadas se ubican por texto (`aproximado: true`). `optimizacion`: `openrouteservice` si está ORS_API_KEY, si no `aproximado`. Incluye `enlacesGoogleMaps` para navegar." }],
-  ["get", "/viajes/{id}/reservas", "Reservas del viaje con pasajeros y cliente", ["admin", "empresa", "mostrador"], { tag: "Viajes", params: [idParam()] }],
+  ["get", "/viajes/{id}/reservas", "Reservas del viaje con pasajeros y cliente (chofer: solo viajes asignados a él)", ["admin", "empresa", "mostrador", "chofer"], { tag: "Viajes", params: [idParam()] }],
 
   // Reservas
   ["get", "/reservas", "Listar reservas (admin: todas; empresa/mostrador: de su empresa; cliente: propias)", ["admin", "empresa", "mostrador", "cliente"], { tag: "Reservas", list: true, empresaFilter: true }],
@@ -100,7 +100,7 @@ const E = [
   // Ventas (registro manual en mostrador)
   ["get", "/ventas", "Listar ventas", ["admin"], { tag: "Ventas", list: true }],
   ["get", "/ventas/{id}", "Ver venta", ["admin"], { tag: "Ventas", params: [idParam()] }],
-  ["post", "/ventas", "Registrar venta de una reserva", ["admin", "mostrador"], { tag: "Ventas", body: "Venta", created: true }],
+  ["post", "/ventas", "Registrar venta de una reserva (chofer: solo de viajes asignados a él)", ["admin", "mostrador", "chofer"], { tag: "Ventas", body: "Venta", created: true }],
 
   // Pasajeros
   ["get", "/pasajeros/{id}", "Ver pasajero", ["admin", "empresa", "mostrador", "chofer", "cliente"], { tag: "Reservas", params: [idParam()] }],
