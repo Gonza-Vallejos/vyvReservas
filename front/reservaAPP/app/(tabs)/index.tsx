@@ -161,7 +161,6 @@ export default function Index() {
     switch (rol) {
       case "empresa":
         return [
-          { icon: "add", label: "Nuevo viaje", onPress: ir("/pantallas/crearViaje") },
           { icon: "map", label: "Viajes", onPress: ir("/(tabs)/listarViajes") },
           { icon: "ticket", label: "Reservas", onPress: ir("/(tabs)/listarReservas"), color: success },
           { icon: "bus", label: "Transportes", onPress: ir("/(tabs)/listarTransportes"), color: "#0EA5E9" },
@@ -175,6 +174,7 @@ export default function Index() {
           { icon: "map", label: "Viajes", onPress: ir("/(tabs)/listarViajes") },
           { icon: "ticket", label: "Reservas", onPress: ir("/(tabs)/listarReservas"), color: success },
           { icon: "bus", label: "Transportes", onPress: ir("/(tabs)/listarTransportes"), color: "#0EA5E9" },
+          { icon: "people", label: "Choferes", onPress: ir("/(tabs)/empresaUsuarios"), color: "#8B5CF6" },
         ];
       case "chofer":
         return [
@@ -210,7 +210,7 @@ export default function Index() {
       ? "No tenés viajes próximos. ¡Buscá tu próximo destino!"
       : rol === "chofer"
         ? "No tenés viajes asignados próximamente."
-        : "No hay viajes programados. Creá uno desde “Nuevo viaje”.";
+        : "No hay viajes programados.";
   const verTodo =
     rol === "cliente" ? "/(tabs)/reserva" : rol === "chofer" ? "/(tabs)/choferViajes" : "/(tabs)/listarViajes";
 

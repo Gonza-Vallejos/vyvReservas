@@ -44,6 +44,8 @@ const avisar = (titulo: string, mensaje?: string) =>
 const ViajesEmpresaContenido = () => {
   const { userInfo } = useAuth();
   const router = useRouter();
+  // Solo el mostrador crea, edita y elimina viajes; el dueño los consulta.
+  const esMostrador = userInfo?.perfil === "usuarioMostrador";
   const background = useThemeColor({}, "background");
   const headerText = useThemeColor({}, "headerText");
   const textSecondary = useThemeColor({}, "textSecondary");
@@ -160,7 +162,7 @@ const ViajesEmpresaContenido = () => {
           }),
       },
     ];
-    if (!pasado) {
+    if (!pasado && esMostrador) {
       acciones.push(
         {
           icon: "create-outline",
@@ -176,7 +178,7 @@ const ViajesEmpresaContenido = () => {
   return (
     <View style={{ flex: 1, backgroundColor: background }}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 110 }}
+        contentContainerStyle={{ paddingBottom: esMostrador ? 110 : 32 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
@@ -224,7 +226,9 @@ const ViajesEmpresaContenido = () => {
             description={
               busqueda || rango.desde || rango.hasta
                 ? "Probá con otra búsqueda o quitá el filtro de fechas."
-                : "Tocá “Nuevo viaje” para programar una salida."
+                : esMostrador
+                  ? "Tocá “Nuevo viaje” para programar una salida."
+                  : "Los viajes que programe el mostrador van a aparecer acá."
             }
           />
         ) : (
@@ -255,7 +259,7 @@ const ViajesEmpresaContenido = () => {
         )}
       </ScrollView>
 
-      <Fab label="Nuevo viaje" onPress={() => router.push({ pathname: "/pantallas/crearViaje" })} />
+      {esMostrador && <Fab label="Nuevo viaje" onPress={() => router.push({ pathname: "/pantallas/crearViaje" })} />}
     </View>
   );
 };

@@ -37,6 +37,8 @@ const avisar = (titulo: string, mensaje?: string) =>
 
 const ListarTransportesContenido = () => {
   const { userInfo } = useAuth();
+  // Solo el mostrador da de alta, edita y da de baja transportes; el dueño los consulta.
+  const esMostrador = userInfo?.perfil === "usuarioMostrador";
   const background = useThemeColor({}, "background");
   const headerText = useThemeColor({}, "headerText");
   const primary = useThemeColor({}, "primary");
@@ -107,7 +109,7 @@ const ListarTransportesContenido = () => {
   return (
     <View style={{ flex: 1, backgroundColor: background }}>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 110 }}
+        contentContainerStyle={{ paddingBottom: esMostrador ? 110 : 32 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
@@ -145,7 +147,13 @@ const ListarTransportesContenido = () => {
             <EmptyState
               icon="bus-outline"
               title={busqueda ? "Sin resultados" : "Todavía no cargaste transportes"}
-              description={busqueda ? "Probá con otra búsqueda." : "Tocá “Nuevo transporte” para agregar tu primera unidad."}
+              description={
+                busqueda
+                  ? "Probá con otra búsqueda."
+                  : esMostrador
+                    ? "Tocá “Nuevo transporte” para agregar tu primera unidad."
+                    : "Las unidades que cargue el mostrador van a aparecer acá."
+              }
             />
           ) : (
             filtrados.map((t) => (
@@ -159,6 +167,7 @@ const ListarTransportesContenido = () => {
                   showChevron={false}
                   last
                 />
+                {esMostrador && (
                 <ActionBar
                   acciones={[
                     {
@@ -169,13 +178,16 @@ const ListarTransportesContenido = () => {
                     { icon: "trash-outline", label: "Dar de baja", onPress: () => confirmarEliminar(t), peligro: true },
                   ]}
                 />
+                )}
               </Card>
             ))
           )}
         </View>
       </ScrollView>
 
-      <Fab label="Nuevo transporte" onPress={() => router.push({ pathname: "/pantallas/crearTransporte" })} />
+      {esMostrador && (
+        <Fab label="Nuevo transporte" onPress={() => router.push({ pathname: "/pantallas/crearTransporte" })} />
+      )}
     </View>
   );
 };
