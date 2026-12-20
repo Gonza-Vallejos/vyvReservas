@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { decodeToken } from '../services/tokenService';
 import Storage from '../utils/storage';
+import { registrarPush, quitarPush } from '../services/notificacionService';
 
 type AuthContextType = {
   isLoggedIn: boolean;
@@ -50,6 +51,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     checkToken();
   }, []);
 
+  // Con sesión iniciada, este teléfono se registra para recibir notificaciones push.
+  useEffect(() => {
+    if (isLoggedIn) registrarPush();
+  }, [isLoggedIn, userInfo?.id]);
+
   const login = async (token: string) => {
     const tokenDecode = decodeToken(token);
 
@@ -71,6 +77,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const logout = async () => {
+    // Primero se quita el teléfono (necesita la sesión), después se borra la sesión.
+    await quitarPush();
     await Storage.removeItem('token');
     await Storage.removeItem('perfil');
     setUserInfo(null);

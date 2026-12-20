@@ -14,7 +14,7 @@ after(async () => { await api.close(); });
 
 /** Simula la base para eliminarCuentaPropia y devuelve lo que se escribió. */
 const simularBase = async ({ perfil_id = 2, reservas = [], contrasenia = "Secreta1!" } = {}) => {
-  const escrito = { usuario: null, pasajeros: null, vinculos: false };
+  const escrito = { usuario: null, pasajeros: null, vinculos: false, avisos: [] };
   const hash = await bcrypt.hash(contrasenia, 4);
   const originales = {
     transaction: db.sequelize.transaction,
@@ -22,6 +22,8 @@ const simularBase = async ({ perfil_id = 2, reservas = [], contrasenia = "Secret
     reservas: db.Reserva.findAll,
     pasajeros: db.Pasajeros.update,
     vinculos: db.UsuarioEmpresa.destroy,
+    dispositivos: db.DispositivoPush.destroy,
+    notificaciones: db.Notificacion.destroy,
   };
   db.sequelize.transaction = async (fn) => fn({ LOCK: { UPDATE: "UPDATE" } });
   db.Usuario.scope = () => ({
@@ -35,12 +37,16 @@ const simularBase = async ({ perfil_id = 2, reservas = [], contrasenia = "Secret
   db.Reserva.findAll = async () => reservas;
   db.Pasajeros.update = async (cambios, opciones) => { escrito.pasajeros = { cambios, opciones }; return [1]; };
   db.UsuarioEmpresa.destroy = async () => { escrito.vinculos = true; return 1; };
+  db.DispositivoPush.destroy = async ({ where }) => { escrito.avisos.push(["dispositivos", where.usuario_id]); return 1; };
+  db.Notificacion.destroy = async ({ where }) => { escrito.avisos.push(["notificaciones", where.usuario_id]); return 1; };
   const restaurar = () => {
     db.sequelize.transaction = originales.transaction;
     db.Usuario.scope = originales.scope;
     db.Reserva.findAll = originales.reservas;
     db.Pasajeros.update = originales.pasajeros;
     db.UsuarioEmpresa.destroy = originales.vinculos;
+    db.DispositivoPush.destroy = originales.dispositivos;
+    db.Notificacion.destroy = originales.notificaciones;
   };
   return { escrito, restaurar };
 };
@@ -89,6 +95,8 @@ test("eliminar cuenta: anonimiza usuario y pasajeros, conserva reservas y revoca
     assert.equal(escrito.pasajeros.cambios.ubicacionOrigen, "");
     assert.equal(escrito.pasajeros.cambios.origenLat, null);
     assert.ok(escrito.vinculos);
+    // Sin teléfonos registrados ni historial de avisos.
+    assert.deepEqual(escrito.avisos, [["dispositivos", 73], ["notificaciones", 73]]);
     assert.ok(cuentasEliminadas.estaEliminada(73));
   } finally { restaurar(); }
 });

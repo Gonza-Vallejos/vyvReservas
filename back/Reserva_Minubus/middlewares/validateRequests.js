@@ -165,6 +165,28 @@ const geoLocalidad = [
   handleValidation,
 ];
 
+// Token de Expo: ExponentPushToken[...] (el servicio vuelve a validarlo antes de guardar).
+const tokenPushCampo = () =>
+  body("token")
+    .isString().withMessage("El token del dispositivo es requerido.")
+    .bail()
+    .trim()
+    .isLength({ max: 255 })
+    .matches(/^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/).withMessage("Token de dispositivo inválido.");
+
+const dispositivoPush = [
+  tokenPushCampo(),
+  body("plataforma").isIn(["android", "ios"]).withMessage("La plataforma debe ser android o ios."),
+  handleValidation,
+];
+
+const tokenPush = [tokenPushCampo(), handleValidation];
+
+const marcarLeida = [
+  body("leida").isBoolean({ strict: true }).withMessage("'leida' debe ser true o false."),
+  handleValidation,
+];
+
 const eliminarCuenta = [
   body("contrasenia")
     .isString().withMessage("Ingresá tu contraseña para confirmar.")
@@ -174,6 +196,9 @@ const eliminarCuenta = [
 ];
 
 module.exports = {
+  dispositivoPush,
+  tokenPush,
+  marcarLeida,
   eliminarCuenta,
   geoBuscar,
   geoPunto,

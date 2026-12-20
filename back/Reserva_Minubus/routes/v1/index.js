@@ -26,12 +26,13 @@ const ventasController = require("../../controllers/ventasController");
 const reportesController = require("../../controllers/reportesController");
 const ubicacionController = require("../../controllers/ubicacionController");
 const geoController = require("../../controllers/geoController");
+const notificacionController = require("../../controllers/notificacionController");
 
 const { autenticarToken, permitirPerfiles, PROFILES } = require("../../middlewares/authMiddleware");
 const AC = require("../../middlewares/accessControl");
 const V = require("../../middlewares/validateRequests");
 const { validateIdParams } = require("../../middlewares/validate");
-const { authLimiter, emailLimiter, paymentLimiter, geoLimiter } = require("../../middlewares/rateLimiters");
+const { authLimiter, emailLimiter, paymentLimiter, geoLimiter, pushLimiter } = require("../../middlewares/rateLimiters");
 
 const validateUsuario = require("../../middlewares/validateUsuario");
 const validateUpdateUsuario = require("../../middlewares/validateUpdateUsuario");
@@ -255,5 +256,18 @@ geo.get("/buscar", auth, V.geoBuscar, geoController.buscar);
 geo.get("/reverse", auth, V.geoPunto, geoController.reverse);
 geo.get("/localidad", auth, V.geoLocalidad, geoController.localidad);
 router.use("/geo", geoLimiter, geo);
+
+/* ========================== NOTIFICACIONES ======================== */
+// Siempre las del usuario de la sesión: no hay forma de ver o tocar las de otro.
+const notificaciones = express.Router();
+const NC = notificacionController;
+notificaciones.get("/", auth, roles(...TODOS), NC.listar);
+notificaciones.patch("/", auth, roles(...TODOS), V.marcarLeida, NC.marcarTodas);
+notificaciones.get("/no-leidas", auth, roles(...TODOS), NC.contarNoLeidas);
+notificaciones.post("/dispositivos", pushLimiter, auth, roles(...TODOS), V.dispositivoPush, NC.registrarDispositivo);
+notificaciones.delete("/dispositivos", auth, roles(...TODOS), V.tokenPush, NC.quitarDispositivo);
+notificaciones.patch("/:id", auth, roles(...TODOS), V.marcarLeida, NC.marcarLeida);
+validateIdParams(notificaciones, ["id"]);
+router.use("/notificaciones", notificaciones);
 
 module.exports = router;

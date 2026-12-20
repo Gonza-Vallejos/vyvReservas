@@ -13,6 +13,7 @@ const { PROFILES } = require("../utils/constants");
 const { AppError, ConflictError, NotFoundError } = require("../utils/AppError");
 const cuentasEliminadas = require("../utils/cuentasEliminadas");
 const appLogger = require("../utils/logger");
+const notificacionService = require("./notificacionService");
 
 /** Fecha de hoy en Argentina (AAAA-MM-DD). */
 const hoyEnArgentina = () =>
@@ -76,6 +77,8 @@ class CuentaService {
       }
 
       await UsuarioEmpresa.destroy({ where: { id_usuario: id }, transaction: t });
+      // Sin teléfonos registrados ni historial de avisos: no le llega nada más.
+      await notificacionService.borrarDeUsuario(id, t);
 
       // Valores únicos que no identifican a nadie (dni, email, usuario y teléfono son UNIQUE).
       await usuario.update(

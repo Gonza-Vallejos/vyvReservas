@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { AuthProvider } from "../context/AuthContext";
 import AppHeader from "@/components/AppHeader";
+import NotificacionesListener from "@/components/NotificacionesListener";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -95,6 +96,7 @@ export default function RootLayout() {
     "/pantallas/viajesChofer": "Viajes asignados",
     "/pantallas/ventaReserva": "Registrar cobro",
     "/pantallas/listarReservasPorViaje": "Reservas del viaje",
+    "/pantallas/notificaciones": "Notificaciones",
   };
 
   const tituloHeader = titulosPorRuta[pathname] || "V&V Reservas";
@@ -105,6 +107,7 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
+      <NotificacionesListener />
       <SafeAreaView
         style={[styles.safeArea, { backgroundColor: theme.header }]}
         edges={["top", "left", "right"]}

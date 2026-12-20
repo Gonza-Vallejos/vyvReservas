@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "366559070734",
+    "project_id": "vyvreservas",
+    "storage_bucket": "vyvreservas.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:366559070734:android:6549103b9e628bd10e0a5f",
+        "android_client_info": {
+          "package_name": "com.gonzalo18.reservaAPP"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC4oKqb8c0W3pA_r9iRcNlhtns5HJSaI88"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
