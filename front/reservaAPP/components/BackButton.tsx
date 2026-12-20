@@ -17,9 +17,8 @@ export default function BackButton() {
   const rutasPersonalizadas: Record<string, string> = {
     // Cliente
     '/pantallas/actualizarContrasenia': '/perfil',
-    '/pantallas/detalleReserva': '/reserva',
     '/pantallas/detalleViaje': '/viajes',
-    '/pantallas/detalleVenta': '/reserva',
+    '/pantallas/comprobante': '/reserva',
     '/pantallas/pagoExitoso': '/reserva',
     '/pantallas/pagoFallido': '/reserva',
     '/pantallas/realizarReserva': '/pantallas/seleccionarAsientos',
@@ -33,7 +32,6 @@ export default function BackButton() {
     '/pantallas/editarViaje': '/listarViajes',
     '/pantallas/listarReservasPorViaje': '/listarViajes',
     '/pantallas/modificarEmpresa': '/perfil',
-    '/pantallas/modificarUsuario': '/perfil',
     '/pantallas/ventaReserva': '/choferReserva',
     '/empresaUsuarios': '/listarTransportes',
   };

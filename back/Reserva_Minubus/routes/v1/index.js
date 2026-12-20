@@ -208,6 +208,7 @@ reservas.get("/:reservaId/pagos", auth, roles(ADMIN, CLIENTE, EMPRESA, MOSTRADOR
 reservas.post("/:reservaId/pagos", paymentLimiter, auth, roles(ADMIN, CLIENTE, MOSTRADOR), deLaReserva, paramToBody("reservaId", "reserva_id"), pagoController.crearPreferencia);
 reservas.get("/:reservaId/estado-pago", auth, roles(ADMIN, CLIENTE, EMPRESA, MOSTRADOR), deLaReserva, pagoController.obtenerEstadoPago);
 reservas.get("/:id/venta", auth, roles(ADMIN, CLIENTE, MOSTRADOR), AC.requireReservaAccess(), ventasController.obtenerVentaDetalleGeneral);
+reservas.get("/:id/comprobante", auth, roles(ADMIN, CLIENTE, MOSTRADOR), AC.requireReservaAccess(), reservaController.obtenerComprobante);
 validateIdParams(reservas, ["id", "reservaId"]);
 router.use("/reservas", reservas);
 

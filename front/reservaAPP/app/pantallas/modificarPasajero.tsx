@@ -22,7 +22,7 @@ export default function ModificarPasajero() {
 }
 
 function ModificarPasajeroContenido() {
-  const { id, idReserva, idViaje } = useLocalSearchParams<{ id: string; idReserva?: string; idViaje?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const primary = useThemeColor({}, "primary");
 
@@ -85,7 +85,7 @@ function ModificarPasajeroContenido() {
       await actualizarReserva(Number(id), { ...form, reserva_id: reservaId });
       avisar("Pasajero actualizado");
       if (router.canGoBack()) router.back();
-      else router.replace({ pathname: "/pantallas/detalleReserva", params: { idReserva, id: idViaje } });
+      else router.replace("/(tabs)/reserva");
     } catch (err: any) {
       const lista = err?.response?.data?.errors;
       if (Array.isArray(lista) && lista.length) {
