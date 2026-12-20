@@ -7,11 +7,12 @@ import {
   ActivityIndicator,
   ScrollView,
   Linking,
+  Platform,
 } from "react-native";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
-import { obtenerReservas } from "../../services/reservaService";
+import { obtenerReservas, eliminarReserva } from "../../services/reservaService";
 import { crearPreferencia } from "../../services/pagoService";
 import { useAuth } from "../../context/AuthContext";
 import { useThemeColor } from "@/components/Themed";
@@ -105,6 +106,7 @@ function PassengerConfirmation({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
 
   const text = useThemeColor({}, "text");
   const textSecondary = useThemeColor({}, "textSecondary");
@@ -216,6 +218,33 @@ function PassengerConfirmation({
     ? new Date(`${String(trip.fechaViaje).slice(0, 10)}T${trip.horarioSalida || "00:00"}`)
     : null;
   const puedeEditar = isPending && !!salida && salida.getTime() > Date.now();
+  // Se puede cancelar hasta 2 horas antes de la salida.
+  const puedeCancelar = !!salida && salida.getTime() - Date.now() >= 2 * 60 * 60 * 1000;
+
+  const cancelar = () => {
+    const confirmar = async () => {
+      setCancelando(true);
+      try {
+        await eliminarReserva(reservation.id);
+        if (Platform.OS === "web") window.alert("La reserva fue cancelada.");
+        else Alert.alert("Reserva cancelada", "La reserva fue cancelada correctamente.");
+        router.replace("/(tabs)/reserva");
+      } catch (err: any) {
+        Alert.alert("Error", err?.response?.data?.message || "No se pudo cancelar la reserva");
+      } finally {
+        setCancelando(false);
+      }
+    };
+    const msg = `Vas a cancelar el viaje de ${trip.origenLocalidad} a ${trip.destinoLocalidad}. Esta acción no se puede deshacer.`;
+    if (Platform.OS === "web") {
+      if (window.confirm(msg)) confirmar();
+    } else {
+      Alert.alert("¿Cancelar esta reserva?", msg, [
+        { text: "Volver", style: "cancel" },
+        { text: "Sí, cancelar", style: "destructive", onPress: confirmar },
+      ]);
+    }
+  };
   const code = reservation.codigoReserva || reservation.id;
   const total =
     reservation.total || trip.precio * (passengers.length || 1) || 0;
@@ -448,6 +477,28 @@ function PassengerConfirmation({
             </View>
           )}
         </Card>
+
+        {puedeCancelar && (
+          <Card>
+            <Text style={[passengerStyles.sectionTitle, { color: text }]} allowFontScaling>
+              ¿No vas a viajar?
+            </Text>
+            <Text style={[passengerStyles.cancelText, { color: textSecondary }]} allowFontScaling>
+              Podés cancelar la reserva hasta 2 horas antes de la salida y liberar los asientos.
+            </Text>
+            <Button
+              variant="destructive"
+              size="md"
+              loading={cancelando}
+              disabled={cancelando}
+              onPress={cancelar}
+              icon="close-circle-outline"
+              iconPosition="left"
+            >
+              Cancelar reserva
+            </Button>
+          </Card>
+        )}
       </ScrollView>
     </ScreenContainer>
   );
@@ -560,6 +611,11 @@ const passengerStyles = StyleSheet.create({
     fontWeight: "600",
   },
   passengerItem: {},
+  cancelText: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
+  },
   passengerHeader: {
     flexDirection: "row",
     alignItems: "center",

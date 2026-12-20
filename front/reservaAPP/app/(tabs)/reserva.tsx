@@ -6,15 +6,15 @@ import {
   ScrollView,
   RefreshControl,
   Alert,
-  Platform,
   ActivityIndicator,
   Linking,
+  Pressable,
 } from "react-native";
 import { Redirect, router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useAuth } from "../../context/AuthContext";
-import { obtenerReservas, eliminarReserva } from "../../services/reservaService";
+import { obtenerReservas } from "../../services/reservaService";
 import { crearPreferencia } from "../../services/pagoService";
 import { useThemeColor } from "@/components/Themed";
 import { useFocusEffect } from "@react-navigation/native";
@@ -23,8 +23,9 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
 import EmptyState from "@/components/ui/EmptyState";
+import FechaViaje from "@/components/ui/FechaViaje";
+import { faltan } from "@/utils/fechas";
 
-const CANCEL_HOURS_LIMIT = 2;
 const ULTIMA_RESERVA_ID_KEY = "ultimaReservaId";
 
 interface Trip {
@@ -114,8 +115,10 @@ const statusBadgeProps = (reserva: Reservation) => {
   return { variant: "default" as const, label: reserva?.estado || "Reserva" };
 };
 
+type Tipo = "confirmada" | "pendiente" | "historial";
+
 export default function MisReservasScreen() {
-  const { userInfo, isLoading: authLoading, isLoggedIn } = useAuth();
+  const { userInfo, isLoading: authLoading } = useAuth();
   const isCliente =
     !userInfo ||
     userInfo.perfil === "usuarioCliente" ||
@@ -134,25 +137,15 @@ function MisReservasScreenContenido() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [cancellingId, setCancellingId] = useState<number | null>(null);
   const [payingId, setPayingId] = useState<number | null>(null);
+  const [verHistorial, setVerHistorial] = useState(false);
 
   const text = useThemeColor({}, "text");
   const textSecondary = useThemeColor({}, "textSecondary");
   const textMuted = useThemeColor({}, "textMuted");
   const primary = useThemeColor({}, "primary");
-  const success = useThemeColor({}, "success");
-  const warning = useThemeColor({}, "warning");
-  const errorColor = useThemeColor({}, "error");
   const background = useThemeColor({}, "background");
-  const surfaceElevated = useThemeColor({}, "surfaceElevated");
-
-  const isCliente =
-    !userInfo ||
-    userInfo.perfil === "usuarioCliente" ||
-    userInfo.perfil === "cliente" ||
-    userInfo.perfil_id === 2;
-
+  const border = useThemeColor({}, "border");
 
   const fetchReservas = useCallback(async () => {
     if (!userInfo?.id) {
@@ -191,16 +184,10 @@ function MisReservasScreenContenido() {
     const history: Reservation[] = [];
 
     reservas.forEach((reserva) => {
-      const { isCancelled, isPaid, isPending, isPast } = classifyReservation(reserva);
-      if (isCancelled || isPast) {
-        history.push(reserva);
-      } else if (isPending) {
-        pending.push(reserva);
-      } else if (isPaid) {
-        upcoming.push(reserva);
-      } else {
-        upcoming.push(reserva);
-      }
+      const { isCancelled, isPending, isPast } = classifyReservation(reserva);
+      if (isCancelled || isPast) history.push(reserva);
+      else if (isPending) pending.push(reserva);
+      else upcoming.push(reserva);
     });
 
     const sortByDeparture = (a: Reservation, b: Reservation, direction: "asc" | "desc" = "asc") => {
@@ -217,13 +204,6 @@ function MisReservasScreenContenido() {
     return { upcoming, pending, history };
   }, [reservas]);
 
-  const canCancel = (reserva: Reservation) => {
-    const { isCancelled, isPast, departure } = classifyReservation(reserva);
-    if (isCancelled || isPast || !departure) return false;
-    const limit = new Date(departure.getTime() - CANCEL_HOURS_LIMIT * 60 * 60 * 1000);
-    return new Date() <= limit;
-  };
-
   const handlePayment = async (reserva: Reservation) => {
     setPayingId(reserva.id);
     try {
@@ -236,8 +216,7 @@ function MisReservasScreenContenido() {
         Alert.alert("Error", "No se pudo generar el link de pago");
       }
     } catch (err: any) {
-      const message =
-        err?.response?.data?.message || "Error al iniciar el pago";
+      const message = err?.response?.data?.message || "Error al iniciar el pago";
       Alert.alert("Error", message);
     } finally {
       setPayingId(null);
@@ -245,61 +224,11 @@ function MisReservasScreenContenido() {
   };
 
   const handleView = (reserva: Reservation) => {
-    router.push({
-      pathname: "/pantallas/confirmarReserva",
-      params: {
-        reservaId: String(reserva.id),
-      },
-    });
+    router.push({ pathname: "/pantallas/confirmarReserva", params: { reservaId: String(reserva.id) } });
   };
 
   const handleReceipt = (reserva: Reservation) => {
     router.push({ pathname: "/pantallas/comprobante", params: { reservaId: String(reserva.id) } });
-  };
-
-  const handleCancel = (reserva: Reservation) => {
-    const trip = getTrip(reserva);
-    const departure = parseDeparture(trip);
-
-    const confirm = async () => {
-      setCancellingId(reserva.id);
-      try {
-        await eliminarReserva(reserva.id);
-        setReservas((prev) =>
-          prev.map((r) =>
-            r.id === reserva.id ? { ...r, estado: "Cancelada", estadoPago: "Cancelada" } : r
-          )
-        );
-        Alert.alert("Reserva cancelada", "La reserva fue cancelada correctamente.");
-      } catch (err: any) {
-        const message =
-          err?.response?.data?.message || "No se pudo cancelar la reserva";
-        Alert.alert("Error", message);
-      } finally {
-        setCancellingId(null);
-      }
-    };
-
-    if (Platform.OS === "web") {
-      const msg = `¿Cancelar la reserva de ${trip.origenLocalidad} a ${trip.destinoLocalidad}?`;
-      if (window.confirm(msg)) confirm();
-    } else {
-      Alert.alert(
-        "¿Cancelar esta reserva?",
-        `Vas a cancelar el viaje de ${trip.origenLocalidad} a ${trip.destinoLocalidad}${
-          departure
-            ? ` del ${departure.toLocaleDateString("es-AR", {
-                day: "2-digit",
-                month: "long",
-              })} a las ${trip.horarioSalida?.substring(0, 5)} hs`
-            : ""
-        }. Esta acción no se puede deshacer.`,
-        [
-          { text: "Volver", style: "cancel" },
-          { text: "Sí, cancelar", style: "destructive", onPress: confirm },
-        ]
-      );
-    }
   };
 
   if (authLoading || loading) {
@@ -318,47 +247,27 @@ function MisReservasScreenContenido() {
           icon="alert-circle-outline"
           title="No pudimos cargar tus reservas"
           description={error}
-          action={{
-            label: "Reintentar",
-            onPress: fetchReservas,
-          }}
+          action={{ label: "Reintentar", onPress: fetchReservas }}
         />
       </ScreenContainer>
     );
   }
 
-  const totalCount = grouped.upcoming.length + grouped.pending.length + grouped.history.length;
+  const activas = grouped.upcoming.length + grouped.pending.length;
+  const totalCount = activas + grouped.history.length;
 
-  const renderSection = (
-    title: string,
-    data: Reservation[],
-    variant: "success" | "warning" | "default"
-  ) => {
-    if (data.length === 0) return null;
-    return (
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: text }]} allowFontScaling>
-            {title}
-          </Text>
-          <Badge variant={variant}>{data.length}</Badge>
-        </View>
-        {data.map((reserva) => (
-          <ReservationCard
-            key={reserva.id}
-            reserva={reserva}
-            onPay={handlePayment}
-            onView={handleView}
-            onReceipt={handleReceipt}
-            onCancel={handleCancel}
-            canCancel={canCancel(reserva)}
-            cancellingId={cancellingId}
-            payingId={payingId}
-          />
-        ))}
-      </View>
-    );
-  };
+  const renderCards = (data: Reservation[], tipo: Tipo) =>
+    data.map((reserva) => (
+      <ReservationCard
+        key={reserva.id}
+        reserva={reserva}
+        tipo={tipo}
+        onPay={handlePayment}
+        onView={handleView}
+        onReceipt={handleReceipt}
+        payingId={payingId}
+      />
+    ));
 
   return (
     <ScreenContainer scrollEnabled={false}>
@@ -366,9 +275,7 @@ function MisReservasScreenContenido() {
         style={[styles.scroll, { backgroundColor: background }]}
         contentContainerStyle={styles.container}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primary} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={primary} />}
       >
         <View style={styles.pageHeader}>
           <View style={[styles.headerIconCircle, { backgroundColor: `${primary}12` }]}>
@@ -379,9 +286,9 @@ function MisReservasScreenContenido() {
               Mis Reservas
             </Text>
             <Text style={[styles.pageSubtitle, { color: textSecondary }]} allowFontScaling>
-              {totalCount === 0
-                ? "Todavía no tenés reservas activas"
-                : `Tenés ${totalCount} ${totalCount === 1 ? "reserva" : "reservas"} en total`}
+              {activas === 0
+                ? "No tenés viajes por delante"
+                : `${activas} ${activas === 1 ? "viaje por delante" : "viajes por delante"}`}
             </Text>
           </View>
         </View>
@@ -391,16 +298,62 @@ function MisReservasScreenContenido() {
             icon="ticket-outline"
             title="Aún no tenés reservas"
             description="Cuando reserves tu próximo viaje, vas a encontrarlo acá. Busca pasajes y reservá en segundos."
-            action={{
-              label: "Buscar mi primer viaje",
-              onPress: () => router.push("/(tabs)/viajes"),
-            }}
+            action={{ label: "Buscar mi primer viaje", onPress: () => router.push("/(tabs)/viajes") }}
           />
         ) : (
           <>
-            {renderSection("Próximos confirmados", grouped.upcoming, "success")}
-            {renderSection("Pendientes de pago", grouped.pending, "warning")}
-            {renderSection("Finalizados / Cancelados", grouped.history, "default")}
+            {grouped.upcoming.length > 0 && (
+              <Seccion
+                tipo="confirmada"
+                titulo="Próximos viajes"
+                descripcion="Pagados y confirmados"
+                cantidad={grouped.upcoming.length}
+              >
+                {renderCards(grouped.upcoming, "confirmada")}
+              </Seccion>
+            )}
+
+            {grouped.pending.length > 0 && (
+              <Seccion
+                tipo="pendiente"
+                titulo="Pendientes de pago"
+                descripcion="Pagalas antes del viaje para asegurar tu lugar"
+                cantidad={grouped.pending.length}
+              >
+                {renderCards(grouped.pending, "pendiente")}
+              </Seccion>
+            )}
+
+            {activas === 0 && (
+              <EmptyState
+                icon="bus-outline"
+                title="No tenés viajes por delante"
+                description="Buscá tu próximo destino y reservá en segundos."
+                action={{ label: "Buscar viajes", onPress: () => router.push("/(tabs)/viajes") }}
+              />
+            )}
+
+            {grouped.history.length > 0 && (
+              <View style={styles.historial}>
+                <View style={styles.separador}>
+                  <View style={[styles.linea, { backgroundColor: border }]} />
+                  <Text style={[styles.separadorTexto, { color: textMuted }]}>HISTORIAL</Text>
+                  <View style={[styles.linea, { backgroundColor: border }]} />
+                </View>
+                <Pressable
+                  onPress={() => setVerHistorial((v) => !v)}
+                  style={styles.historialToggle}
+                  accessibilityRole="button"
+                >
+                  <Ionicons name="time-outline" size={18} color={textMuted} />
+                  <Text style={[styles.historialTexto, { color: textMuted }]}>
+                    Finalizadas y canceladas ({grouped.history.length})
+                  </Text>
+                  <Ionicons name={verHistorial ? "chevron-up" : "chevron-down"} size={18} color={textMuted} />
+                </Pressable>
+                {verHistorial && renderCards(grouped.history, "historial")}
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -408,148 +361,127 @@ function MisReservasScreenContenido() {
   );
 }
 
+/** Encabezado de sección con barra de color, para separar bien los grupos. */
+function Seccion({
+  tipo,
+  titulo,
+  descripcion,
+  cantidad,
+  children,
+}: {
+  tipo: Exclude<Tipo, "historial">;
+  titulo: string;
+  descripcion: string;
+  cantidad: number;
+  children: React.ReactNode;
+}) {
+  const text = useThemeColor({}, "text");
+  const textSecondary = useThemeColor({}, "textSecondary");
+  const success = useThemeColor({}, "success");
+  const warning = useThemeColor({}, "warning");
+  const color = tipo === "pendiente" ? warning : success;
+
+  return (
+    <View style={styles.section}>
+      <View style={[styles.sectionHeader, { backgroundColor: `${color}12`, borderLeftColor: color }]}>
+        <Ionicons
+          name={tipo === "pendiente" ? "alert-circle" : "checkmark-circle"}
+          size={22}
+          color={color}
+        />
+        <View style={styles.flex}>
+          <Text style={[styles.sectionTitle, { color: text }]} allowFontScaling>
+            {titulo}
+          </Text>
+          <Text style={[styles.sectionDesc, { color: textSecondary }]} allowFontScaling>
+            {descripcion}
+          </Text>
+        </View>
+        <View style={[styles.contador, { backgroundColor: color }]}>
+          <Text style={styles.contadorTexto}>{cantidad}</Text>
+        </View>
+      </View>
+      {children}
+    </View>
+  );
+}
+
 function ReservationCard({
   reserva,
+  tipo,
   onPay,
   onView,
   onReceipt,
-  onCancel,
-  canCancel,
-  cancellingId,
   payingId,
 }: {
   reserva: Reservation;
+  tipo: Tipo;
   onPay: (reserva: Reservation) => void;
   onView: (reserva: Reservation) => void;
   onReceipt: (reserva: Reservation) => void;
-  onCancel: (reserva: Reservation) => void;
-  canCancel: boolean;
-  cancellingId: number | null;
   payingId: number | null;
 }) {
   const trip = getTrip(reserva);
   const passengers = getPassengers(reserva);
   const { isPaid, needsPayment } = classifyReservation(reserva);
   const status = statusBadgeProps(reserva);
-  const departure = parseDeparture(trip);
   const total = reserva.total || trip.precio * (passengers.length || 1) || 0;
+  const historial = tipo === "historial";
+  const cuanto = historial ? null : faltan(String(trip.fechaViaje ?? ""));
 
   const text = useThemeColor({}, "text");
   const textSecondary = useThemeColor({}, "textSecondary");
   const textMuted = useThemeColor({}, "textMuted");
-  const primary = useThemeColor({}, "primary");
   const success = useThemeColor({}, "success");
   const warning = useThemeColor({}, "warning");
-  const errorColor = useThemeColor({}, "error");
-  const surfaceElevated = useThemeColor({}, "surfaceElevated");
+  const surfaceMuted = useThemeColor({}, "surfaceMuted");
+  const acento = tipo === "pendiente" ? warning : tipo === "confirmada" ? success : textMuted;
 
   return (
-    <Card style={styles.card}>
-      <View style={styles.cardHeader}>
-        <Badge variant={status.variant}>{status.label}</Badge>
-        {cancellingId === reserva.id && (
-          <Text style={[styles.cancellingText, { color: textMuted }]}>Cancelando…</Text>
-        )}
-      </View>
-
-      <View style={styles.routeRow}>
-        <View style={styles.location}>
-          <Ionicons name="location" size={18} color={primary} />
-          <View>
-            <Text style={[styles.locationLabel, { color: textSecondary }]} allowFontScaling>
-              Origen
-            </Text>
-            <Text style={[styles.locationName, { color: text }]} allowFontScaling>
-              {trip.origenLocalidad || "No disponible"}
-            </Text>
-          </View>
-        </View>
-        <View style={styles.routeConnector}>
-          <View style={[styles.routeLine, { backgroundColor: surfaceElevated }]} />
-          <Ionicons name="chevron-forward" size={14} color={textMuted} />
-        </View>
-        <View style={styles.location}>
-          <Ionicons name="location" size={18} color={warning} />
-          <View>
-            <Text style={[styles.locationLabel, { color: textSecondary }]} allowFontScaling>
-              Destino
-            </Text>
-            <Text style={[styles.locationName, { color: text }]} allowFontScaling>
-              {trip.destinoLocalidad || "No disponible"}
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      <View style={styles.detailsRow}>
-        <View style={[styles.detailPill, { backgroundColor: surfaceElevated }]}>
-          <Ionicons name="calendar-outline" size={14} color={textSecondary} />
-          <Text style={[styles.detailText, { color: textSecondary }]} allowFontScaling>
-            {departure
-              ? departure.toLocaleDateString("es-AR", {
-                  weekday: "short",
-                  day: "2-digit",
-                  month: "short",
-                })
-              : "Fecha no disp."}
-          </Text>
-        </View>
-        <View style={[styles.detailPill, { backgroundColor: surfaceElevated }]}>
-          <Ionicons name="time-outline" size={14} color={textSecondary} />
-          <Text style={[styles.detailText, { color: textSecondary }]} allowFontScaling>
-            {trip.horarioSalida?.substring(0, 5) || "--:--"} hs
-          </Text>
-        </View>
-        <View style={[styles.detailPill, { backgroundColor: surfaceElevated }]}>
-          <Ionicons name="people-outline" size={14} color={textSecondary} />
-          <Text style={[styles.detailText, { color: textSecondary }]} allowFontScaling>
-            {passengers.length} pasajero{passengers.length !== 1 ? "s" : ""}
-          </Text>
-        </View>
-      </View>
-
-      {passengers.length > 0 && (
-        <View style={styles.passengersRow}>
-          <Text style={[styles.passengersLabel, { color: textSecondary }]} allowFontScaling>
-            Pasajeros
-          </Text>
-          <View style={styles.passengersList}>
-            {passengers.slice(0, 3).map((p, idx) => (
-              <View key={p.id || idx} style={[styles.passengerChip, { backgroundColor: surfaceElevated }]}>
-                <Text style={[styles.passengerChipText, { color: textSecondary }]} allowFontScaling>
-                  {p.nombre} {p.apellido}
-                </Text>
-              </View>
-            ))}
-            {passengers.length > 3 && (
-              <View style={[styles.passengerChip, { backgroundColor: surfaceElevated }]}>
-                <Text style={[styles.passengerChipText, { color: textSecondary }]} allowFontScaling>
-                  +{passengers.length - 3}
-                </Text>
-              </View>
+    <Card
+      onPress={() => onView(reserva)}
+      variant={historial ? "flat" : "elevated"}
+      style={StyleSheet.flatten([
+        styles.card,
+        { borderLeftWidth: 4, borderLeftColor: acento },
+        historial && { backgroundColor: surfaceMuted, opacity: 0.7 },
+      ])}
+      pressableProps={{ accessibilityLabel: `Ver reserva de ${trip.origenLocalidad} a ${trip.destinoLocalidad}` }}
+    >
+      <View style={styles.cardTop}>
+        <FechaViaje
+          fecha={String(trip.fechaViaje ?? "")}
+          tono={tipo === "pendiente" ? "warning" : tipo === "confirmada" ? "success" : "muted"}
+        />
+        <View style={styles.flex}>
+          <View style={styles.badgeRow}>
+            <Badge variant={historial ? "neutral" : status.variant}>{historial && status.label !== "Cancelada" ? "Finalizada" : status.label}</Badge>
+            {!!cuanto && (
+              <Text style={[styles.cuanto, { color: acento }]} allowFontScaling>
+                {cuanto}
+              </Text>
             )}
           </View>
+          <Text style={[styles.ruta, { color: historial ? textSecondary : text }]} numberOfLines={2} allowFontScaling>
+            {trip.origenLocalidad || "?"} → {trip.destinoLocalidad || "?"}
+          </Text>
+          <Text style={[styles.meta, { color: textSecondary }]} allowFontScaling>
+            {trip.horarioSalida?.substring(0, 5) || "--:--"} hs · {passengers.length} pasajero
+            {passengers.length !== 1 ? "s" : ""}
+          </Text>
         </View>
-      )}
+        <Ionicons name="chevron-forward" size={18} color={textMuted} />
+      </View>
 
-      <View style={[styles.divider, { backgroundColor: surfaceElevated }]} />
-
-      <View style={styles.footer}>
-        <Text style={[styles.total, { color: text }]} allowFontScaling>
-          {formatCurrency(total)}
-        </Text>
-        <View style={styles.actions}>
-          <Button
-            variant="ghost"
-            size="sm"
-            onPress={() => onView(reserva)}
-            icon="eye-outline"
-            iconPosition="left"
-          >
-            Detalle
-          </Button>
-
-          {needsPayment && (
+      {!historial && (
+        <View style={styles.footer}>
+          <View>
+            <Text style={[styles.totalLabel, { color: textMuted }]}>{isPaid ? "Pagado" : "A pagar"}</Text>
+            <Text style={[styles.total, { color: text }]} allowFontScaling>
+              {formatCurrency(total)}
+            </Text>
+          </View>
+          {needsPayment ? (
             <Button
               variant="primary"
               size="sm"
@@ -561,195 +493,61 @@ function ReservationCard({
             >
               Pagar
             </Button>
-          )}
-
-          {isPaid && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={() => onReceipt(reserva)}
-              icon="receipt-outline"
-              iconPosition="left"
-            >
+          ) : isPaid ? (
+            <Button variant="secondary" size="sm" onPress={() => onReceipt(reserva)} icon="receipt-outline" iconPosition="left">
               Comprobante
             </Button>
-          )}
-
-          {canCancel && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onPress={() => onCancel(reserva)}
-              disabled={cancellingId === reserva.id}
-              icon="close-outline"
-              iconPosition="left"
-            >
-              Cancelar
-            </Button>
-          )}
+          ) : null}
         </View>
-      </View>
+      )}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  loader: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loaderText: {
-    marginTop: 12,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  scroll: {
-    flex: 1,
-  },
-  container: {
-    padding: 16,
-    paddingBottom: 32,
-  },
-  pageHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    marginBottom: 20,
-  },
-  headerIconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  pageTitle: {
-    fontSize: 24,
-    fontWeight: "900",
-  },
-  pageSubtitle: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  section: {
-    marginBottom: 20,
-  },
+  loader: { flex: 1, justifyContent: "center", alignItems: "center" },
+  loaderText: { marginTop: 12, fontSize: 14, fontWeight: "600" },
+  scroll: { flex: 1 },
+  container: { padding: 16, paddingBottom: 32 },
+  flex: { flex: 1 },
+  pageHeader: { flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 20 },
+  headerIconCircle: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+  pageTitle: { fontSize: 24, fontWeight: "900" },
+  pageSubtitle: { fontSize: 14, fontWeight: "600" },
+  section: { marginBottom: 22 },
   sectionHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     marginBottom: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderLeftWidth: 4,
   },
-  sectionTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-  },
-  card: {
-    marginBottom: 14,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  cancellingText: {
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  routeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  location: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-  },
-  locationLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    textTransform: "uppercase",
-  },
-  locationName: {
-    fontSize: 15,
-    fontWeight: "800",
-  },
-  routeConnector: {
-    flex: 0.4,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 4,
-  },
-  routeLine: {
-    flex: 1,
-    height: 2,
-    borderRadius: 1,
-    marginRight: 2,
-  },
-  detailsRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 14,
-  },
-  detailPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-  },
-  detailText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  passengersRow: {
-    marginBottom: 14,
-  },
-  passengersLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    marginBottom: 6,
-  },
-  passengersList: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  passengerChip: {
-    borderRadius: 8,
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-  },
-  passengerChipText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  divider: {
-    height: 1,
-    marginBottom: 14,
-  },
+  sectionTitle: { fontSize: 16, fontWeight: "800" },
+  sectionDesc: { fontSize: 12, fontWeight: "600", marginTop: 1 },
+  contador: { minWidth: 26, height: 26, borderRadius: 13, alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  contadorTexto: { color: "#FFFFFF", fontSize: 13, fontWeight: "800" },
+  card: { marginBottom: 12 },
+  cardTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+  badgeRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4, flexWrap: "wrap" },
+  cuanto: { fontSize: 12, fontWeight: "800" },
+  ruta: { fontSize: 16, fontWeight: "800" },
+  meta: { fontSize: 13, fontWeight: "600", marginTop: 2 },
   footer: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     gap: 12,
+    marginTop: 14,
   },
-  total: {
-    fontSize: 20,
-    fontWeight: "900",
-  },
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    flexWrap: "wrap",
-    justifyContent: "flex-end",
-  },
+  totalLabel: { fontSize: 11, fontWeight: "700", textTransform: "uppercase" },
+  total: { fontSize: 19, fontWeight: "900" },
+  historial: { marginTop: 4 },
+  separador: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 },
+  linea: { flex: 1, height: 1 },
+  separadorTexto: { fontSize: 12, fontWeight: "800", letterSpacing: 1 },
+  historialToggle: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10, marginBottom: 6 },
+  historialTexto: { flex: 1, fontSize: 14, fontWeight: "700" },
 });
