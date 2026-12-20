@@ -6,6 +6,9 @@
  * "Enhanced push security" activado en expo.dev) solo este servidor puede enviar push
  * a la app, aunque alguien consiga un token.
  *
+ * Push en la web: Web Push con claves VAPID (utils/pushWeb.js), directo al servicio de
+ * push del navegador. Solo la web instalada o con la pestaña permitida los recibe.
+ *
  * Reglas:
  *  - Enviar un aviso nunca rompe la operación que lo origina (reserva, pago, etc.).
  *  - El mismo aviso de una reserva (usuario + reserva + tipo) se guarda y envía una sola vez.
@@ -15,12 +18,13 @@ const { Op } = require("sequelize");
 const { Notificacion, DispositivoPush } = require("../models");
 const { findMaybePaginated } = require("../utils/pagination");
 const appLogger = require("../utils/logger");
+const pushWeb = require("../utils/pushWeb");
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_LOTE_MAXIMO = 100; // límite de mensajes por request de Expo
 const MAX_DISPOSITIVOS_POR_USUARIO = 10;
 const TOKEN_EXPO = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
-const PLATAFORMAS = ["android", "ios"];
+const PLATAFORMAS = ["android", "ios", "web"];
 
 const TIPOS = Object.freeze({
   RESERVA_CREADA: "reserva_creada",
@@ -67,15 +71,24 @@ class NotificacionService {
   /* ---------------------------- Dispositivos ---------------------------- */
 
   /**
-   * Registra el teléfono para el usuario de la sesión. Si el token ya era de otra
-   * cuenta (otra persona inició sesión en ese teléfono), pasa a esta.
+   * Registra el teléfono o navegador para el usuario de la sesión. Si ya era de otra
+   * cuenta (otra persona inició sesión ahí), pasa a esta.
+   * Teléfono: { token, plataforma: "android"|"ios" }. Web: { plataforma: "web", suscripcion }.
    */
-  async registrarDispositivo(usuarioId, token, plataforma) {
-    if (!this.esTokenValido(token)) throw new Error("TOKEN_PUSH_INVALIDO");
+  async registrarDispositivo(usuarioId, { token, plataforma, suscripcion = null }) {
     if (!PLATAFORMAS.includes(plataforma)) throw new Error("PLATAFORMA_INVALIDA");
+    let valores;
+    if (plataforma === "web") {
+      const limpia = pushWeb.normalizarSuscripcion(suscripcion);
+      if (!limpia) throw new Error("SUSCRIPCION_WEB_INVALIDA");
+      valores = { token: limpia.endpoint, suscripcion: limpia };
+    } else {
+      if (!this.esTokenValido(token)) throw new Error("TOKEN_PUSH_INVALIDO");
+      valores = { token, suscripcion: null };
+    }
 
     await DispositivoPush.upsert(
-      { usuario_id: Number(usuarioId), token, plataforma, updatedAt: new Date() },
+      { usuario_id: Number(usuarioId), plataforma, ...valores, updatedAt: new Date() },
       { conflictFields: ["token"] }
     );
 
@@ -92,7 +105,7 @@ class NotificacionService {
     return true;
   }
 
-  /** Quita el teléfono (al cerrar sesión). Solo el propio: nunca uno de otra cuenta. */
+  /** Quita el teléfono o navegador (al cerrar sesión). Solo el propio: nunca uno de otra cuenta. */
   async quitarDispositivo(usuarioId, token) {
     return DispositivoPush.destroy({ where: { usuario_id: Number(usuarioId), token: String(token) } });
   }
@@ -165,16 +178,22 @@ class NotificacionService {
     try {
       const dispositivos = await DispositivoPush.findAll({
         where: { usuario_id: Number(usuarioId) },
-        attributes: ["token"],
+        attributes: ["token", "plataforma", "suscripcion"],
       });
-      const tokens = dispositivos.map((d) => d.token).filter((t) => this.esTokenValido(t));
-      if (tokens.length > 0) {
-        await this.enviarPush(tokens, {
-          title: titulo,
-          body: mensaje,
-          data: { tipo, notificacionId: notificacion.id, ...(reservaId ? { reservaId: Number(reservaId) } : {}) },
-        });
-      }
+      const data = { tipo, notificacionId: notificacion.id, ...(reservaId ? { reservaId: Number(reservaId) } : {}) };
+      const web = dispositivos.filter((d) => d.plataforma === "web");
+      const tokens = dispositivos
+        .filter((d) => d.plataforma !== "web")
+        .map((d) => d.token)
+        .filter((t) => this.esTokenValido(t));
+      // Un canal que falla no impide el otro.
+      const envios = [];
+      if (tokens.length > 0) envios.push(this.enviarPush(tokens, { title: titulo, body: mensaje, data }));
+      if (web.length > 0) envios.push(this.enviarWebPush(web, { title: titulo, body: mensaje, data }));
+      const resultados = await Promise.allSettled(envios);
+      resultados
+        .filter((r) => r.status === "rejected")
+        .forEach((r) => appLogger.error("notificacion_push_fallo", { usuarioId, tipo, ...appLogger.errorDetails(r.reason) }));
     } catch (error) {
       appLogger.error("notificacion_push_fallo", { usuarioId, tipo, ...appLogger.errorDetails(error) });
     }
@@ -208,6 +227,47 @@ class NotificacionService {
         await DispositivoPush.destroy({ where: { token: { [Op.in]: invalidos } } });
       }
     }
+  }
+
+  /**
+   * Envía a navegadores (Web Push). Borra las suscripciones que el navegador dio de baja
+   * (404/410: el usuario quitó el permiso o desinstaló la web).
+   */
+  async enviarWebPush(dispositivos, { title, body, data }) {
+    if (!pushWeb.configurar()) {
+      appLogger.warn("push_web_sin_configurar", { cantidad: dispositivos.length });
+      return;
+    }
+    const url = data?.reservaId ? `/confirmacion/${data.reservaId}` : "/notificaciones";
+    const payload = JSON.stringify({
+      title,
+      body,
+      url,
+      tag: data?.reservaId ? `${data.tipo}-${data.reservaId}` : data?.tipo,
+      ...data,
+    });
+    const vencidos = [];
+    await Promise.all(dispositivos.map(async (d) => {
+      try {
+        await this.postWebPush(d.suscripcion, payload);
+      } catch (error) {
+        if (error?.statusCode === 404 || error?.statusCode === 410) vencidos.push(d.token);
+        appLogger.warn("push_web_rechazado", { status: error?.statusCode, mensaje: error?.body || error?.message });
+      }
+    }));
+    if (vencidos.length > 0) {
+      await DispositivoPush.destroy({ where: { token: { [Op.in]: vencidos } } });
+    }
+  }
+
+  /** Envío a un navegador (aislado para poder simularlo en los tests). */
+  async postWebPush(suscripcion, payload) {
+    return pushWeb.webpush.sendNotification(suscripcion, payload, { TTL: 24 * 60 * 60, urgency: "high", timeout: 10000 });
+  }
+
+  /** Clave pública VAPID para que el navegador se suscriba (null si no está configurado). */
+  clavePublicaWeb() {
+    return pushWeb.clavePublica();
   }
 
   /** POST al servicio de Expo (aislado para poder simularlo en los tests). */

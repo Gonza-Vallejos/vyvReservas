@@ -5,6 +5,7 @@
  */
 const { body, param, query } = require("express-validator");
 const { handleValidation } = require("./validate");
+const { esEndpointPermitido, normalizarSuscripcion } = require("../utils/pushWeb");
 
 const idBody = (field, label) =>
   body(field)
@@ -166,21 +167,40 @@ const geoLocalidad = [
 ];
 
 // Token de Expo: ExponentPushToken[...] (el servicio vuelve a validarlo antes de guardar).
-const tokenPushCampo = () =>
+const TOKEN_EXPO = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/;
+const esWeb = (req) => req.body?.plataforma === "web";
+
+// Teléfono: { token, plataforma: android|ios }. Navegador: { plataforma: "web", suscripcion }.
+const dispositivoPush = [
+  body("plataforma").isIn(["android", "ios", "web"]).withMessage("La plataforma debe ser android, ios o web."),
   body("token")
+    .if((_v, { req }) => !esWeb(req))
     .isString().withMessage("El token del dispositivo es requerido.")
     .bail()
     .trim()
     .isLength({ max: 255 })
-    .matches(/^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$/).withMessage("Token de dispositivo inválido.");
-
-const dispositivoPush = [
-  tokenPushCampo(),
-  body("plataforma").isIn(["android", "ios"]).withMessage("La plataforma debe ser android o ios."),
+    .matches(TOKEN_EXPO).withMessage("Token de dispositivo inválido."),
+  body("suscripcion")
+    .if((_v, { req }) => esWeb(req))
+    .custom((valor) => {
+      if (!normalizarSuscripcion(valor)) throw new Error("Suscripción de notificaciones inválida.");
+      return true;
+    }),
   handleValidation,
 ];
 
-const tokenPush = [tokenPushCampo(), handleValidation];
+// Baja: el token de Expo o, en la web, el endpoint de la suscripción.
+const tokenPush = [
+  body("token")
+    .isString().withMessage("El token del dispositivo es requerido.")
+    .bail()
+    .trim()
+    .custom((valor) => {
+      if (TOKEN_EXPO.test(valor) || esEndpointPermitido(valor)) return true;
+      throw new Error("Token de dispositivo inválido.");
+    }),
+  handleValidation,
+];
 
 const marcarLeida = [
   body("leida").isBoolean({ strict: true }).withMessage("'leida' debe ser true o false."),

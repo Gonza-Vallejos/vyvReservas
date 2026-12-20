@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { getProfileId } from '../constants/profiles';
 import { authService } from '../services/api';
+import { desactivarPush, sincronizarPush } from '../services/push';
 
 /**
  * Sesión del usuario.
@@ -126,8 +127,16 @@ export const AuthProvider = ({ children }) => {
   const logout = () => {
     clearLocalSession();
     broadcastAuthChange('logout');
-    authService.logout().catch(() => {});
+    // Primero se da de baja este navegador (necesita la sesión), después se cierra la sesión.
+    desactivarPush().finally(() => authService.logout().catch(() => {}));
   };
+
+  // Con sesión: si este navegador ya tenía las notificaciones activadas, se registra
+  // para esta cuenta (por ejemplo, después de volver a iniciar sesión).
+  const userId = user?.id;
+  useEffect(() => {
+    if (userId) sincronizarPush();
+  }, [userId]);
 
   return (
     <AuthContext.Provider value={{ user, login, logout, loading, refreshSession }}>

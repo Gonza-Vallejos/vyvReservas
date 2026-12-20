@@ -264,6 +264,7 @@ const NC = notificacionController;
 notificaciones.get("/", auth, roles(...TODOS), NC.listar);
 notificaciones.patch("/", auth, roles(...TODOS), V.marcarLeida, NC.marcarTodas);
 notificaciones.get("/no-leidas", auth, roles(...TODOS), NC.contarNoLeidas);
+notificaciones.get("/clave-web", auth, roles(...TODOS), NC.claveWeb);
 notificaciones.post("/dispositivos", pushLimiter, auth, roles(...TODOS), V.dispositivoPush, NC.registrarDispositivo);
 notificaciones.delete("/dispositivos", auth, roles(...TODOS), V.tokenPush, NC.quitarDispositivo);
 notificaciones.patch("/:id", auth, roles(...TODOS), V.marcarLeida, NC.marcarLeida);

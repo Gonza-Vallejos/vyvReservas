@@ -44,17 +44,28 @@ exports.marcarTodas = async (req, res) => {
   }
 };
 
-/** POST /api/v1/notificaciones/dispositivos — { token, plataforma } del teléfono. */
+/** POST /api/v1/notificaciones/dispositivos — teléfono { token, plataforma } o navegador { plataforma: "web", suscripcion }. */
 exports.registrarDispositivo = async (req, res) => {
   try {
-    await notificacionService.registrarDispositivo(req.usuario.id, req.body.token, req.body.plataforma);
+    const { token, plataforma, suscripcion } = req.body;
+    if (plataforma === "web" && !notificacionService.clavePublicaWeb()) {
+      return sendError(res, "Las notificaciones en la web todavía no están disponibles", 503);
+    }
+    await notificacionService.registrarDispositivo(req.usuario.id, { token, plataforma, suscripcion });
     sendSuccess(res, { registrado: true }, "Dispositivo registrado", 201);
   } catch (error) {
     sendError(res, "Error al registrar el dispositivo", 500, error);
   }
 };
 
-/** DELETE /api/v1/notificaciones/dispositivos — { token }. Se llama al cerrar sesión. */
+/** GET /api/v1/notificaciones/clave-web — clave pública VAPID para suscribir el navegador. */
+exports.claveWeb = async (req, res) => {
+  const clavePublica = notificacionService.clavePublicaWeb();
+  if (!clavePublica) return sendError(res, "Las notificaciones en la web todavía no están disponibles", 503);
+  sendSuccess(res, { clavePublica });
+};
+
+/** DELETE /api/v1/notificaciones/dispositivos — { token } (en la web, el endpoint). Se llama al cerrar sesión. */
 exports.quitarDispositivo = async (req, res) => {
   try {
     await notificacionService.quitarDispositivo(req.usuario.id, req.body.token);

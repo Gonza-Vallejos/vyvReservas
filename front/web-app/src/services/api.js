@@ -131,4 +131,15 @@ export const geoService = {
   centroDeLocalidad: (nombre) => api.get('/geo/localidad', { params: { nombre } }),
 };
 
+// Notificaciones (campanita) y suscripción del navegador a Web Push.
+export const notificacionService = {
+  listar: () => api.get('/notificaciones', { params: { limit: 50 } }),
+  contarNoLeidas: () => api.get('/notificaciones/no-leidas'),
+  marcarLeida: (id) => api.patch(`/notificaciones/${id}`, { leida: true }),
+  marcarTodas: () => api.patch('/notificaciones', { leida: true }),
+  claveWeb: () => api.get('/notificaciones/clave-web'),
+  registrarNavegador: (suscripcion) => api.post('/notificaciones/dispositivos', { plataforma: 'web', suscripcion }),
+  quitarNavegador: (endpoint) => api.delete('/notificaciones/dispositivos', { data: { token: endpoint } }),
+};
+
 export default api;
