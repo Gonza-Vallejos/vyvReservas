@@ -12,7 +12,6 @@ import {
   CreditCard,
   Shield,
   Ticket,
-  Palette,
   HelpCircle,
   LogOut,
   Edit2,
@@ -25,6 +24,8 @@ import {
   BookmarkCheck,
   Bus,
   Trash2,
+  ChevronDown,
+  Bell,
 } from 'lucide-react';
 import { PROFILES } from '../constants/profiles';
 import toast from 'react-hot-toast';
@@ -76,6 +77,7 @@ const ProfilePage = () => {
     telefono: '',
   });
   const [errors, setErrors] = useState({});
+  const [masOpciones, setMasOpciones] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [contraseniaBaja, setContraseniaBaja] = useState('');
   const [eliminando, setEliminando] = useState(false);
@@ -191,7 +193,7 @@ const ProfilePage = () => {
   };
 
   const handleHelp = () => {
-    window.location.href = 'mailto:ayuda@vyvreservas.com?subject=Consulta%20desde%20la%20app%20web';
+    window.location.href = 'mailto:vyvreservas25@gmail.com?subject=Consulta%20desde%20la%20app%20web';
   };
 
   if (authLoading || !user) {
@@ -377,12 +379,17 @@ const ProfilePage = () => {
 
           <Card padded className="profile-page__card">
             <div className="profile-page__card-title">
-              <Palette size={20} aria-hidden="true" />
-              <h2>Preferencias</h2>
+              <Bell size={20} aria-hidden="true" />
+              <h2>Notificaciones</h2>
             </div>
             <p className="profile-page__card-description">
-              Próximamente podrás personalizar la apariencia y las notificaciones de tu cuenta.
+              Mirá tus avisos y elegí si querés recibirlos en este dispositivo.
             </p>
+            <Link to="/notificaciones" className="profile-page__quick-link">
+              <Bell size={16} aria-hidden="true" />
+              Ver notificaciones
+              <span aria-hidden="true" className="profile-page__quick-link-arrow">→</span>
+            </Link>
           </Card>
 
           <Card padded className="profile-page__card">
@@ -413,57 +420,76 @@ const ProfilePage = () => {
             </Button>
           </Card>
 
-          <Card padded className="profile-page__card profile-page__card--danger">
-            <div className="profile-page__card-title">
-              <Trash2 size={20} aria-hidden="true" />
-              <h2>Eliminar mi cuenta</h2>
-            </div>
-            {!esCliente ? (
-              <p className="profile-page__card-description">
-                Las cuentas de empresa, chofer y mostrador se dan de baja pidiéndolo a la empresa o al soporte.
-              </p>
-            ) : !borrando ? (
-              <>
+          {/* Opciones poco usadas (eliminar la cuenta): escondidas para no tocarlas sin querer. */}
+          <div className="profile-page__more">
+            <button
+              type="button"
+              className="profile-page__more-toggle"
+              aria-expanded={masOpciones}
+              aria-controls="mas-opciones-cuenta"
+              onClick={() => {
+                setMasOpciones((abierto) => !abierto);
+                setBorrando(false);
+                setContraseniaBaja('');
+              }}
+            >
+              Más opciones de la cuenta
+              <ChevronDown size={16} aria-hidden="true" className={masOpciones ? 'profile-page__more-chevron--open' : ''} />
+            </button>
+            {masOpciones && (
+            <Card padded id="mas-opciones-cuenta" className="profile-page__card profile-page__card--danger">
+              <div className="profile-page__card-title">
+                <Trash2 size={20} aria-hidden="true" />
+                <h2>Eliminar mi cuenta</h2>
+              </div>
+              {!esCliente ? (
                 <p className="profile-page__card-description">
-                  Borra tus datos personales y los de los pasajeros de tus reservas. No se puede deshacer.{' '}
-                  <Link to="/eliminar-cuenta">Más información</Link>
+                  Las cuentas de empresa, chofer y mostrador se dan de baja pidiéndolo a la empresa o al soporte.
                 </p>
-                <Button variant="secondary" size="md" onClick={() => setBorrando(true)} ariaLabel="Eliminar mi cuenta">
-                  <Trash2 size={18} aria-hidden="true" />
-                  Eliminar mi cuenta
-                </Button>
-              </>
-            ) : (
-              <form onSubmit={handleEliminarCuenta}>
-                <p className="profile-page__card-description">
-                  Ingresá tu contraseña para confirmar. Tu cuenta y tus datos se van a borrar definitivamente.
-                </p>
-                <InputField
-                  id="contrasenia-baja"
-                  label="Contraseña"
-                  type="password"
-                  autoComplete="current-password"
-                  value={contraseniaBaja}
-                  onChange={(e) => setContraseniaBaja(e.target.value)}
-                  disabled={eliminando}
-                  icon={Lock}
-                />
-                <div className="profile-page__card-actions" style={{ marginTop: 12 }}>
-                  <Button
-                    variant="ghost"
-                    size="md"
-                    onClick={() => { setBorrando(false); setContraseniaBaja(''); }}
+              ) : !borrando ? (
+                <>
+                  <p className="profile-page__card-description">
+                    Borra tus datos personales y los de los pasajeros de tus reservas. No se puede deshacer.{' '}
+                    <Link to="/eliminar-cuenta">Más información</Link>
+                  </p>
+                  <Button variant="secondary" size="md" onClick={() => setBorrando(true)} ariaLabel="Eliminar mi cuenta">
+                    <Trash2 size={18} aria-hidden="true" />
+                    Eliminar mi cuenta
+                  </Button>
+                </>
+              ) : (
+                <form onSubmit={handleEliminarCuenta}>
+                  <p className="profile-page__card-description">
+                    Ingresá tu contraseña para confirmar. Tu cuenta y tus datos se van a borrar definitivamente.
+                  </p>
+                  <InputField
+                    id="contrasenia-baja"
+                    label="Contraseña"
+                    type="password"
+                    autoComplete="current-password"
+                    value={contraseniaBaja}
+                    onChange={(e) => setContraseniaBaja(e.target.value)}
                     disabled={eliminando}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button type="submit" variant="primary" size="md" loading={eliminando} disabled={eliminando}>
-                    Eliminar definitivamente
-                  </Button>
-                </div>
-              </form>
+                    icon={Lock}
+                  />
+                  <div className="profile-page__card-actions" style={{ marginTop: 12 }}>
+                    <Button
+                      variant="ghost"
+                      size="md"
+                      onClick={() => { setBorrando(false); setContraseniaBaja(''); }}
+                      disabled={eliminando}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button type="submit" variant="primary" size="md" loading={eliminando} disabled={eliminando}>
+                      Eliminar definitivamente
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </Card>
             )}
-          </Card>
+          </div>
         </aside>
       </div>
     </div>
