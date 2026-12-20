@@ -1,516 +1,258 @@
-import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  useColorScheme,
-  ScrollView,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Image,
-  Modal,
-  ActivityIndicator,
-} from "react-native";
+import React, { useRef, useState } from "react";
+import { View, Text, Pressable, StyleSheet, Alert, Platform } from "react-native";
 import { useRouter } from "expo-router";
-import { registrarUsuario } from "../services/authService";
 import { Ionicons } from "@expo/vector-icons";
+import { registrarUsuario } from "../services/authService";
 import { abrirEnlace, URL_PRIVACIDAD, URL_TERMINOS } from "../constants/legal";
+import { useThemeColor } from "@/components/Themed";
+import { AuthLayout, Button, InputField, PasswordChecklist } from "@/components/ui";
+import { contraseniaValida } from "@/utils/contrasenia";
 
-// Definir el tipo para los errores
-type Errores = {
-  nombre?: string;
-  apellido?: string;
-  dni?: string;
-  telefono?: string;
-  email?: string;
-  usuario?: string;
-  contrasenia?: string;
-  aceptaTerminos?: string;
-};
+type Campo = "nombre" | "apellido" | "dni" | "telefono" | "email" | "usuario" | "contrasenia" | "aceptaTerminos";
+type Errores = Partial<Record<Campo, string>>;
 
 export default function RegistroScreen() {
-  const colorScheme = useColorScheme();
   const router = useRouter();
+  const primary = useThemeColor({}, "primary");
+  const success = useThemeColor({}, "success");
+  const text = useThemeColor({}, "text");
+  const textSecondary = useThemeColor({}, "textSecondary");
+  const textMuted = useThemeColor({}, "textMuted");
+  const errorColor = useThemeColor({}, "error");
+  const surfaceElevated = useThemeColor({}, "surfaceElevated");
 
-  const [nombre, setNombre] = useState("");
-  const [apellido, setApellido] = useState("");
-  const [dni, setDni] = useState("");
-  const [telefono, setTelefono] = useState("");
-  const [email, setEmail] = useState("");
-  const [usuario, setUsuario] = useState("");
-  const [contrasenia, setContrasenia] = useState("");
-  const [errores, setErrores] = useState<Errores>({}); // Especificar el tipo de errores
-  const [cargando, setCargando] = useState(false);
-  const [showPasswordInfo, setShowPasswordInfo] = useState(false);
-  const [showPassword, setShowPassword] = useState(false);
+  const [form, setForm] = useState({
+    nombre: "",
+    apellido: "",
+    dni: "",
+    telefono: "",
+    email: "",
+    usuario: "",
+    contrasenia: "",
+  });
   const [aceptaTerminos, setAceptaTerminos] = useState(false);
-  const isDark = colorScheme === "dark";
+  const [errores, setErrores] = useState<Errores>({});
+  const [cargando, setCargando] = useState(false);
+  const refs = {
+    apellido: useRef<any>(null),
+    dni: useRef<any>(null),
+    telefono: useRef<any>(null),
+    email: useRef<any>(null),
+    usuario: useRef<any>(null),
+    contrasenia: useRef<any>(null),
+  };
+
+  const cambiar = (campo: keyof typeof form) => (valor: string) => {
+    setForm((f) => ({ ...f, [campo]: valor }));
+    if (errores[campo]) setErrores((e) => ({ ...e, [campo]: undefined }));
+  };
+
+  const validar = (): Errores => {
+    const e: Errores = {};
+    if (!form.nombre.trim()) e.nombre = "Ingresá tu nombre";
+    if (!form.apellido.trim()) e.apellido = "Ingresá tu apellido";
+    const dni = form.dni.replace(/\D/g, "");
+    if (!dni) e.dni = "Ingresá tu DNI";
+    else if (dni.length < 7 || dni.length > 8) e.dni = "El DNI tiene 7 u 8 números";
+    if (form.telefono.replace(/\D/g, "").length < 10) e.telefono = "Ingresá el teléfono con característica (10 números)";
+    if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = "Ingresá un email válido";
+    if (form.usuario.trim().length < 3) e.usuario = "Mínimo 3 caracteres";
+    if (!contraseniaValida(form.contrasenia)) e.contrasenia = "La contraseña no cumple los requisitos";
+    if (!aceptaTerminos) e.aceptaTerminos = "Tenés que aceptar los términos y la política de privacidad";
+    return e;
+  };
 
   const handleRegistro = async () => {
-    const dniLimpio = parseInt(dni.toString().replace(/\D/g, ""), 10);
-    const telefonoLimpio = telefono.toString().replace(/\D/g, "");
-    const emailLimpio = email.trim().toLowerCase();
-    const usuarioLimpio = usuario.trim().toLowerCase();
-
-    if (!dniLimpio) {
-      setErrores({ dni: "El DNI es inválido o está vacío" });
-      return;
-    }
-    if (!aceptaTerminos) {
-      setErrores({ aceptaTerminos: "Tenés que aceptar los términos y la política de privacidad" });
-      return;
-    }
+    const e = validar();
+    setErrores(e);
+    if (Object.keys(e).length > 0) return;
 
     const payload = {
-      nombre: nombre.trim(),
-      apellido: apellido.trim(),
-      dni: dniLimpio,
-      telefono: telefonoLimpio,
-      email: emailLimpio,
-      usuario: usuarioLimpio,
-      contrasenia,
+      nombre: form.nombre.trim(),
+      apellido: form.apellido.trim(),
+      dni: parseInt(form.dni.replace(/\D/g, ""), 10),
+      telefono: form.telefono.replace(/\D/g, ""),
+      email: form.email.trim().toLowerCase(),
+      usuario: form.usuario.trim().toLowerCase(),
+      contrasenia: form.contrasenia,
       aceptaTerminos: true,
     };
 
     setCargando(true);
     try {
-      const response = await registrarUsuario(payload);
-      Alert.alert(
-        "Verificación requerida",
-        "Te enviamos un correo con un enlace para verificar tu cuenta. Revisá tu bandeja de entrada (y también la de spam).",
-        [
-          {
-            text: "OK",
-            onPress: () => router.replace("/login"),
-          },
-        ]
-      );
-      setErrores({});
+      await registrarUsuario(payload);
+      const mensaje =
+        "Te enviamos un correo con un enlace para verificar tu cuenta. Revisá tu bandeja de entrada (y también la de spam).";
+      if (Platform.OS === "web") window.alert(`Verificá tu email\n${mensaje}`);
+      else Alert.alert("Verificá tu email", mensaje);
       router.replace("/login");
     } catch (error: any) {
-      if (Array.isArray(error.errors)) {
-        const erroresFormateados: Errores = {};
-        error.errors.forEach((err: any) => {
-          erroresFormateados[err.path as keyof Errores] = err.msg;
+      const lista = Array.isArray(error?.errors) ? error.errors : Array.isArray(error?.errores) ? error.errores : null;
+      if (lista) {
+        const nuevos: Errores = {};
+        lista.forEach((err: any) => {
+          if (err?.path) nuevos[err.path as Campo] = err.msg;
         });
-        setErrores(erroresFormateados);
-      } else if (Array.isArray(error.errores)) {
-        const erroresFormateados: Errores = {};
-        error.errores.forEach((err: any) => {
-          erroresFormateados[err.path as keyof Errores] = err.msg;
-        });
-        setErrores(erroresFormateados);
-      } else if (error.message || error.mensaje) {
-        Alert.alert("Error", error.message || error.mensaje);
+        setErrores(nuevos);
       } else {
-        Alert.alert("Error", "Ocurrió un error inesperado al registrarse");
+        const msg = error?.message || error?.mensaje || "Ocurrió un error inesperado al registrarse";
+        if (Platform.OS === "web") window.alert(msg);
+        else Alert.alert("No pudimos crear la cuenta", msg);
       }
     } finally {
       setCargando(false);
     }
   };
 
-  const styles = StyleSheet.create({
-    scrollContent: {
-      flexGrow: 1,
-      justifyContent: "center",
-      alignItems: "center",
-      // backgroundColor: isDark ? '#000' : '#fff',
-      paddingHorizontal: 20,
-      paddingVertical: 40, // para espacio arriba/abajo
-    },
-    formContainer: {
-      width: "100%",
-      maxWidth: 380,
-      backgroundColor: isDark ? "rgba(17,17,17,0.9)" : "rgba(242,242,242,0.9)",
-      padding: 24,
-      borderRadius: 12,
-      elevation: 3,
-    },
-    title: {
-      fontSize: 24,
-      fontWeight: "bold",
-      color: "#007AFF",
-      marginBottom: 20,
-      textAlign: "center",
-    },
-    input: {
-      height: 48,
-      borderColor: "#007AFF",
-      borderWidth: 1,
-      borderRadius: 8,
-      marginBottom: 14,
-      paddingHorizontal: 12,
-      color: isDark ? "#fff" : "#000",
-      backgroundColor: isDark ? "#1a1a1a" : "#fff",
-    },
-    button: {
-      backgroundColor: "#4c68d7",
-      paddingVertical: 12,
-      paddingHorizontal: 20,
-      borderRadius: 20,
-      alignItems: "center",
-      justifyContent: "center",
-      shadowColor: "#000",
-      shadowOffset: { width: 0, height: 2 },
-      shadowOpacity: 0.3,
-      shadowRadius: 4,
-      elevation: 5,
-      transform: [{ scale: 1 }],
-    },
-    buttonText: {
-      color: "#fff",
-      fontWeight: "bold",
-      fontSize: 16,
-      letterSpacing: 0.5,
-    },
-    volverLogin: {
-      marginTop: 16,
-      textAlign: "center",
-      color: isDark ? "#aaa" : "#444",
-    },
-    volverLink: {
-      color: "#007AFF",
-      fontWeight: "bold",
-    },
-    terminosFila: {
-      flexDirection: "row",
-      alignItems: "flex-start",
-      gap: 8,
-      marginTop: 12,
-      marginBottom: 4,
-    },
-    terminosTexto: {
-      flex: 1,
-      fontSize: 14,
-      lineHeight: 20,
-    },
-    errorText: {
-      color: "red",
-      fontSize: 12,
-      marginTop: 5,
-    },
-    backgroundImage: {
-      flex: 1,
-      width: "100%",
-      height: "100%",
-      resizeMode: "cover",
-    },
-    overlay: {
-      ...StyleSheet.absoluteFillObject,
-      backgroundColor: "rgba(0,0,0,0.3)",
-    },
-     modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  modalContent: {
-    width: "100%",
-    maxWidth: 350,
-    padding: 20,
-    borderRadius: 12,
-    elevation: 5,
-  },
-  modalTitle: {
-    fontWeight: "bold",
-    fontSize: 16,
-    marginBottom: 10,
-    color: "#007AFF",
-  },
-  closeButton: {
-    marginTop: 15,
-    backgroundColor: "#007AFF",
-    padding: 10,
-    borderRadius: 8,
-  },
-   text: {
-    
-    color: "#fff",
-  },
-  });
+  const mostrarRequisitos = form.contrasenia.length > 0 || !!errores.contrasenia;
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}
-    >
-      <View style={styles.backgroundImage}>
-        <ScrollView
-          contentContainerStyle={[styles.scrollContent]}
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={{ alignItems: "center", marginBottom: 14 }}>
-            <Image
-              source={require("../assets/images/bus-icon.png")}
-              style={{ width: 56, height: 56, tintColor: "#38bdf8", marginBottom: 6 }}
-            />
-            <Text style={{ fontSize: 24, fontWeight: "800", color: "#ffffff", letterSpacing: 0.5 }}>
-              Crear Cuenta
-            </Text>
-            <Text style={{ fontSize: 13, color: "#94a3b8" }}>
-              Registrate para comenzar a viajar
-            </Text>
-          </View>
-
-          <View style={styles.formContainer}>
-
-            {errores.nombre && (
-              <Text style={styles.errorText}>{errores.nombre}</Text>
-            )}
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: isDark ? "#fff" : "#000",
-                  backgroundColor: isDark ? "#1a1a1a" : "#fff",
-                },
-              ]}
-              placeholder="Nombre"
-              placeholderTextColor={isDark ? "#ccc" : "#888"}
-              value={nombre}
-              onChangeText={(text) => {
-                setNombre(text);
-                setErrores((prev) => ({ ...prev, nombre: "" }));
-              }}
-            />
-
-            {errores.apellido && (
-              <Text style={styles.errorText}>{errores.apellido}</Text>
-            )}
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: isDark ? "#fff" : "#000",
-                  backgroundColor: isDark ? "#1a1a1a" : "#fff",
-                },
-              ]}
-              placeholder="Apellido"
-              placeholderTextColor={isDark ? "#ccc" : "#888"}
-              value={apellido}
-              onChangeText={(text) => {
-                setApellido(text);
-                setErrores((prev) => ({ ...prev, apellido: "" }));
-              }}
-            />
-
-            {errores.dni && <Text style={styles.errorText}>{errores.dni}</Text>}
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: isDark ? "#fff" : "#000",
-                  backgroundColor: isDark ? "#1a1a1a" : "#fff",
-                },
-              ]}
-              placeholder="DNI (solo números)"
-              placeholderTextColor={isDark ? "#ccc" : "#888"}
-              keyboardType="numeric"
-              value={dni}
-              onChangeText={(text) => {
-                setDni(text);
-                setErrores((prev) => ({ ...prev, dni: "" }));
-              }}
-            />
-
-            {errores.telefono && (
-              <Text style={styles.errorText}>{errores.telefono}</Text>
-            )}
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: isDark ? "#fff" : "#000",
-                  backgroundColor: isDark ? "#1a1a1a" : "#fff",
-                },
-              ]}
-              placeholder="Teléfono"
-              placeholderTextColor={isDark ? "#ccc" : "#888"}
-              keyboardType="phone-pad"
-              value={telefono}
-              onChangeText={(text) => {
-                setTelefono(text);
-                setErrores((prev) => ({ ...prev, telefono: "" }));
-              }}
-            />
-
-            {errores.email && (
-              <Text style={styles.errorText}>{errores.email}</Text>
-            )}
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: isDark ? "#fff" : "#000",
-                  backgroundColor: isDark ? "#1a1a1a" : "#fff",
-                },
-              ]}
-              placeholder="Email"
-              placeholderTextColor={isDark ? "#ccc" : "#888"}
-              keyboardType="email-address"
-              autoCapitalize="none"
-              autoCorrect={false}
-              value={email}
-              onChangeText={(text) => {
-                setEmail(text);
-                setErrores((prev) => ({ ...prev, email: "" }));
-              }}
-            />
-
-            {errores.usuario && (
-              <Text style={styles.errorText}>{errores.usuario}</Text>
-            )}
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: isDark ? "#fff" : "#000",
-                  backgroundColor: isDark ? "#1a1a1a" : "#fff",
-                },
-              ]}
-              placeholder="Usuario"
-              placeholderTextColor={isDark ? "#ccc" : "#888"}
-              autoCapitalize="none"
-              autoCorrect={false}
-              value={usuario}
-              onChangeText={(text) => {
-                setUsuario(text);
-                setErrores((prev) => ({ ...prev, usuario: "" }));
-              }}
-            />
-
-            {errores.contrasenia && (
-              <Text style={styles.errorText}>{errores.contrasenia}</Text>
-            )}
-          <View style={{ position: "relative" }}>
-            <TextInput
-              style={[
-                styles.input,
-                {
-                  color: isDark ? "#fff" : "#000",
-                  backgroundColor: isDark ? "#1a1a1a" : "#fff",
-                  paddingRight: 80, // espacio para que no se tape el texto con los íconos
-                },
-              ]}
-              placeholder="Contraseña"
-              placeholderTextColor={isDark ? "#ccc" : "#888"}
-              secureTextEntry={!showPassword} // acá controlás si se ve o no
-              value={contrasenia}
-              onChangeText={(text) => setContrasenia(text)}
-            />
-
-            {/* Ícono para ver/ocultar contraseña */}
-            <Pressable
-              onPress={() => setShowPassword((prev) => !prev)}
-              style={{ position: "absolute", right: 40, top: "30%" }}
-            >
-              <Ionicons
-                name={showPassword ? "eye-off-outline" : "eye-outline"}
-                size={22}
-                color="#555"
-              />
-            </Pressable>
-
-            {/* Ícono de info */}
-            <Pressable
-              onPress={() => setShowPasswordInfo(true)}
-              style={{ position: "absolute", right: 10, top: "30%" }}
-            >
-              <Ionicons
-                name="information-circle-outline"
-                size={22}
-                color="#007AFF"
-              />
-            </Pressable>
-          </View>
-
-               <Modal
-            visible={showPasswordInfo}
-            transparent
-            animationType="fade"
-            onRequestClose={() => setShowPasswordInfo(false)}
-          >
-            <View style={styles.modalOverlay}>
-              <View
-                style={[
-                  styles.modalContent,
-                  { backgroundColor:  "#333"},
-                ]}
-              >
-                <Text style={styles.modalTitle}>Condiciones de la contraseña:</Text>
-                <Text style={styles.text}>- Mínimo 8 caracteres</Text>
-                <Text style={styles.text}>- Máximo 12 caracteres</Text>
-                <Text style={styles.text}>- Al menos una letra mayúscula</Text>
-                <Text style={styles.text}>- Al menos una letra minúscula</Text>
-                <Text style={styles.text}>- Al menos un número</Text>
-                <Text style={styles.text}>- Al menos un carácter especial</Text>
-
-                <Pressable
-                  onPress={() => setShowPasswordInfo(false)}
-                  style={styles.closeButton}
-                >
-                  <Text style={{ color: "#fff", textAlign: "center" }}>Cerrar</Text>
-                </Pressable>
-              </View>
-            </View>
-          </Modal>
-          <Pressable
-            style={styles.terminosFila}
-            onPress={() => {
-              setAceptaTerminos((v) => !v);
-              setErrores((prev) => ({ ...prev, aceptaTerminos: undefined }));
-            }}
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: aceptaTerminos }}
-          >
-            <Ionicons
-              name={aceptaTerminos ? "checkbox" : "square-outline"}
-              size={22}
-              color={aceptaTerminos ? "#2563eb" : isDark ? "#ccc" : "#555"}
-            />
-            <Text style={[styles.terminosTexto, { color: isDark ? "#ddd" : "#333" }]}>
-              Soy mayor de 18 años y acepto los{" "}
-              <Text style={styles.volverLink} onPress={() => abrirEnlace(URL_TERMINOS)}>
-                términos y condiciones
-              </Text>{" "}
-              y la{" "}
-              <Text style={styles.volverLink} onPress={() => abrirEnlace(URL_PRIVACIDAD)}>
-                política de privacidad
-              </Text>
-              .
-            </Text>
-          </Pressable>
-          {errores.aceptaTerminos && <Text style={styles.errorText}>{errores.aceptaTerminos}</Text>}
-           <Pressable
-              style={styles.button}
-              onPress={handleRegistro}
-              disabled={cargando}
-            >
-              {cargando ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={styles.buttonText}>Registrar</Text>
-              )}
-          </Pressable>
-            <Text style={styles.volverLogin}>
-              ¿Ya tenés cuenta?{" "}
-              <Text
-                style={styles.volverLink}
-                onPress={() => router.replace("/login")}
-              >
-                Iniciar sesión
-              </Text>
-            </Text>
-          </View>
-        </ScrollView>
+    <AuthLayout titulo="Crear cuenta" subtitulo="Completá tus datos para empezar a viajar" onVolver={() => router.replace("/login")}>
+      <View style={styles.fila}>
+        <View style={{ flex: 1 }}>
+          <InputField
+            label="Nombre"
+            value={form.nombre}
+            onChangeText={cambiar("nombre")}
+            error={errores.nombre}
+            autoComplete="given-name"
+            returnKeyType="next"
+            onSubmitEditing={() => refs.apellido.current?.focus()}
+            required
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <InputField
+            ref={refs.apellido}
+            label="Apellido"
+            value={form.apellido}
+            onChangeText={cambiar("apellido")}
+            error={errores.apellido}
+            autoComplete="family-name"
+            returnKeyType="next"
+            onSubmitEditing={() => refs.dni.current?.focus()}
+            required
+          />
+        </View>
       </View>
-    </KeyboardAvoidingView>
+
+      <InputField
+        ref={refs.dni}
+        label="DNI"
+        icon="card-outline"
+        placeholder="Solo números"
+        keyboardType="number-pad"
+        value={form.dni}
+        onChangeText={cambiar("dni")}
+        error={errores.dni}
+        maxLength={10}
+        returnKeyType="next"
+        onSubmitEditing={() => refs.telefono.current?.focus()}
+        required
+      />
+      <InputField
+        ref={refs.telefono}
+        label="Teléfono"
+        icon="call-outline"
+        placeholder="Ej: 3794 123456"
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        value={form.telefono}
+        onChangeText={cambiar("telefono")}
+        error={errores.telefono}
+        returnKeyType="next"
+        onSubmitEditing={() => refs.email.current?.focus()}
+        required
+      />
+      <InputField
+        ref={refs.email}
+        label="Email"
+        icon="mail-outline"
+        placeholder="tu@email.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        value={form.email}
+        onChangeText={cambiar("email")}
+        error={errores.email}
+        helper="Te vamos a enviar un enlace para verificarlo"
+        returnKeyType="next"
+        onSubmitEditing={() => refs.usuario.current?.focus()}
+        required
+      />
+      <InputField
+        ref={refs.usuario}
+        label="Usuario"
+        icon="at-outline"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="username"
+        value={form.usuario}
+        onChangeText={cambiar("usuario")}
+        error={errores.usuario}
+        returnKeyType="next"
+        onSubmitEditing={() => refs.contrasenia.current?.focus()}
+        required
+      />
+      <InputField
+        ref={refs.contrasenia}
+        label="Contraseña"
+        icon="lock-closed-outline"
+        isPassword
+        autoComplete="new-password"
+        value={form.contrasenia}
+        onChangeText={cambiar("contrasenia")}
+        error={errores.contrasenia}
+        maxLength={64}
+        required
+      />
+
+      {mostrarRequisitos && <PasswordChecklist valor={form.contrasenia} />}
+
+      <Pressable
+        style={styles.terminos}
+        onPress={() => {
+          setAceptaTerminos((v) => !v);
+          setErrores((e) => ({ ...e, aceptaTerminos: undefined }));
+        }}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: aceptaTerminos }}
+      >
+        <Ionicons name={aceptaTerminos ? "checkbox" : "square-outline"} size={24} color={aceptaTerminos ? primary : textMuted} />
+        <Text style={[styles.terminosTexto, { color: textSecondary }]}>
+          Soy mayor de 18 años y acepto los{" "}
+          <Text style={[styles.link, { color: primary }]} onPress={() => abrirEnlace(URL_TERMINOS)}>
+            términos y condiciones
+          </Text>{" "}
+          y la{" "}
+          <Text style={[styles.link, { color: primary }]} onPress={() => abrirEnlace(URL_PRIVACIDAD)}>
+            política de privacidad
+          </Text>
+          .
+        </Text>
+      </Pressable>
+      {!!errores.aceptaTerminos && <Text style={[styles.error, { color: errorColor }]}>{errores.aceptaTerminos}</Text>}
+
+      <Button variant="primary" size="lg" fullWidth loading={cargando} onPress={handleRegistro} style={{ marginTop: 18 }}>
+        Crear cuenta
+      </Button>
+
+      <Text style={[styles.pie, { color: textSecondary }]}>
+        ¿Ya tenés cuenta?{" "}
+        <Text style={[styles.link, { color: primary }]} onPress={() => router.replace("/login")}>
+          Iniciar sesión
+        </Text>
+      </Text>
+    </AuthLayout>
   );
 }
+
+const styles = StyleSheet.create({
+  fila: { flexDirection: "row", gap: 12 },
+  terminos: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 4 },
+  terminosTexto: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: "500" },
+  link: { fontWeight: "800" },
+  error: { fontSize: 13, fontWeight: "600", marginTop: 6 },
+  pie: { textAlign: "center", fontSize: 14, fontWeight: "500", marginTop: 20 },
+});

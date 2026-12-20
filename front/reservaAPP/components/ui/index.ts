@@ -51,3 +51,5 @@ export { default as Fab } from "./Fab";
 export { default as ActionBar } from "./ActionBar";
 export type { Accion } from "./ActionBar";
 export { default as DateRangeFilter } from "./DateRangeFilter";
+export { default as AuthLayout } from "./AuthLayout";
+export { default as PasswordChecklist } from "./PasswordChecklist";

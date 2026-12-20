@@ -1,193 +1,100 @@
 import React, { useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  useColorScheme,
-  ImageBackground,
-} from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { resetearContrasenia } from "../../services/authService";
+import { useThemeColor } from "@/components/Themed";
+import { AuthLayout, Button, FeedbackBanner, InputField, PasswordChecklist } from "@/components/ui";
+import { contraseniaValida } from "@/utils/contrasenia";
 
 export default function ResetearContraseniaScreen() {
-  const { token } = useLocalSearchParams(); // token desde la URL
+  const { token } = useLocalSearchParams<{ token: string }>();
   const router = useRouter();
-  const colorScheme = useColorScheme();
+  const success = useThemeColor({}, "success");
+  const textSecondary = useThemeColor({}, "textSecondary");
 
-  const [nuevaContrasenia, setNuevaContrasenia] = useState("");
-  const [mensaje, setMensaje] = useState("");
+  const [nueva, setNueva] = useState("");
+  const [repetida, setRepetida] = useState("");
   const [error, setError] = useState("");
-  const [mostrarPassword, setMostrarPassword] = useState(false);
-
-  const isDark = colorScheme === "dark";
+  const [listo, setListo] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const handleReset = async () => {
-    setMensaje("");
     setError("");
-
-    const pwd = nuevaContrasenia;
-
-    // Validaciones avanzadas (igual que en middleware)
-    if (!pwd) {
-      setError("La contraseña es obligatoria.");
+    if (!contraseniaValida(nueva)) {
+      setError("La contraseña no cumple los requisitos.");
       return;
     }
-    if (pwd.length < 8 || pwd.length > 12) {
-      setError("La contraseña debe tener entre 8 y 12 caracteres.");
+    if (nueva !== repetida) {
+      setError("Las contraseñas no coinciden.");
       return;
     }
-    if (!/[A-Z]/.test(pwd)) {
-      setError("La contraseña debe contener al menos una letra mayúscula.");
-      return;
-    }
-    if (!/[a-z]/.test(pwd)) {
-      setError("La contraseña debe contener al menos una letra minúscula.");
-      return;
-    }
-    if (!/[0-9]/.test(pwd)) {
-      setError("La contraseña debe contener al menos un número.");
-      return;
-    }
-    if (!/[@$!%*?#_.&]/.test(pwd)) {
-      setError(
-        "La contraseña debe contener al menos un carácter especial (@$!%*?#_.&)."
-      );
-      return;
-    }
-
+    setLoading(true);
     try {
-      await resetearContrasenia(token as string, pwd);
-      setMensaje("Tu contraseña fue actualizada con éxito.");
-      setNuevaContrasenia("");
-
-      // Redirigir luego de unos segundos (opcional)
-      setTimeout(() => router.replace("/login"), 2000);
+      await resetearContrasenia(String(token), nueva);
+      setListo(true);
     } catch (err: any) {
-      const mensaje =
-        err.response?.data?.message ||
-        "Error al actualizar la contraseña. Asegurate de que el enlace sea válido.";
-      setError(mensaje);
+      setError(
+        err?.response?.data?.errors?.[0]?.msg ||
+          err?.response?.data?.message ||
+          "No pudimos actualizar la contraseña. El enlace puede haber vencido: pedí uno nuevo."
+      );
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-        <ImageBackground
-              source={require("../../assets/images/fondo3.jpg")}
-              style={styles(isDark).backgroundImage}
-            >
-      <ScrollView
-        contentContainerStyle={styles(isDark).wrapper}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles(isDark).formContainer}>
-          <Text style={styles(isDark).title}>Restablecer contraseña</Text>
-
-          <TextInput
-            style={styles(isDark).input}
-            placeholder="Nueva contraseña"
-            placeholderTextColor={isDark ? "#ccc" : "#888"}
-             secureTextEntry={!mostrarPassword}
-            value={nuevaContrasenia}
-            onChangeText={setNuevaContrasenia}
-          />
-          <Pressable
-            onPress={() => setMostrarPassword((prev) => !prev)}
-            style={{
-              position: "absolute", right: 30, top: "40%" 
-            }}
-          >
-            <Ionicons
-              name={mostrarPassword ? "eye-off" : "eye"}
-              size={22}
-              color={isDark ? "#ccc" : "#555"}
-            />
-          </Pressable>
-
-          {error !== "" && <Text style={styles(isDark).error}>{error}</Text>}
-          {mensaje !== "" && (
-            <Text style={styles(isDark).mensaje}>{mensaje}</Text>
-          )}
-
-          <Pressable style={styles(isDark).button} onPress={handleReset}>
-            <Text style={styles(isDark).buttonText}>Cambiar contraseña</Text>
-          </Pressable>
+    <AuthLayout titulo="Nueva contraseña" subtitulo="Elegí una contraseña segura para tu cuenta" onVolver={() => router.replace("/login")}>
+      {listo ? (
+        <View style={styles.listo}>
+          <View style={[styles.icono, { backgroundColor: `${success}1A` }]}>
+            <Ionicons name="checkmark-circle" size={40} color={success} />
+          </View>
+          <Text style={[styles.listoTexto, { color: textSecondary }]}>
+            Tu contraseña fue actualizada. Ya podés ingresar con la nueva.
+          </Text>
+          <Button variant="primary" size="lg" fullWidth onPress={() => router.replace("/login")}>
+            Iniciar sesión
+          </Button>
         </View>
-      </ScrollView>
-      </ImageBackground>
-    </KeyboardAvoidingView>
+      ) : (
+        <>
+          {!!error && <FeedbackBanner type="error" message={error} onDismiss={() => setError("")} style={{ marginBottom: 12 }} />}
+          <InputField
+            label="Nueva contraseña"
+            icon="lock-closed-outline"
+            isPassword
+            autoComplete="new-password"
+            value={nueva}
+            onChangeText={setNueva}
+            maxLength={64}
+            required
+          />
+          {nueva.length > 0 && <PasswordChecklist valor={nueva} />}
+          <InputField
+            label="Repetí la contraseña"
+            icon="lock-closed-outline"
+            isPassword
+            autoComplete="new-password"
+            value={repetida}
+            onChangeText={setRepetida}
+            onSubmitEditing={handleReset}
+            maxLength={64}
+            error={repetida && nueva !== repetida ? "No coincide con la anterior" : undefined}
+            required
+          />
+          <Button variant="primary" size="lg" fullWidth loading={loading} onPress={handleReset} style={{ marginTop: 8 }}>
+            Guardar contraseña
+          </Button>
+        </>
+      )}
+    </AuthLayout>
   );
 }
 
-const styles = (isDark: boolean) =>
-  StyleSheet.create({
-    wrapper: {
-      flex: 1,
-      justifyContent: "center",
-      alignItems: "center",
-     // backgroundColor: isDark ? "#000" : "#fff",
-      paddingHorizontal: 20,
-    },
-    formContainer: {
-      width: "100%",
-      maxWidth: 360,
-      backgroundColor: isDark ? "#111" : "#f2f2f2",
-      padding: 24,
-      borderRadius: 12,
-      elevation: 3,
-    },
-    title: {
-      fontSize: 22,
-      fontWeight: "bold",
-      color: "#007AFF",
-      marginBottom: 20,
-      textAlign: "center",
-    },
-    input: {
-      height: 48,
-      borderColor: "#007AFF",
-      borderWidth: 1,
-      borderRadius: 8,
-      marginBottom: 12,
-      paddingHorizontal: 12,
-      color: isDark ? "#fff" : "#000",
-      backgroundColor: isDark ? "#1a1a1a" : "#fff",
-    },
-    button: {
-      backgroundColor: "#4c68d7",
-      paddingVertical: 12,
-      borderRadius: 20,
-      alignItems: "center",
-      marginTop: 10,
-    },
-    buttonText: {
-      color: "#fff",
-      fontWeight: "bold",
-      fontSize: 16,
-    },
-    error: {
-      color: "red",
-      marginBottom: 10,
-      textAlign: "center",
-    },
-    mensaje: {
-      color: "green",
-      marginBottom: 10,
-      textAlign: "center",
-    },
-   backgroundImage: {
-      flex: 1,
-      width: "100%",
-      height: "100%",
-      resizeMode: "cover",
-    },
-  });
+const styles = StyleSheet.create({
+  listo: { alignItems: "center", gap: 12 },
+  icono: { width: 72, height: 72, borderRadius: 36, alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  listoTexto: { fontSize: 15, lineHeight: 22, textAlign: "center", fontWeight: "500", marginBottom: 8 },
+});

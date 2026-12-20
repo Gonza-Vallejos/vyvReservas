@@ -99,11 +99,11 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <SafeAreaView
-        style={[styles.safeArea, { backgroundColor: esPrincipal ? theme.background : theme.header }]}
+        style={[styles.safeArea, { backgroundColor: theme.header }]}
         edges={["top", "left", "right"]}
       >
         <StatusBar
-          style={isDark || !esPrincipal ? "light" : "dark"}
+          style="light"
           backgroundColor="transparent"
         />
 
